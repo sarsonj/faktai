@@ -40,6 +40,7 @@ export type ControlStatementA4Row = {
 /** A.2 – plnění z EU, u nichž daň přiznává příjemce. */
 export type ControlStatementA2Row = {
   document: VatEntryDocument;
+  counterpartyName: string;
   supplierCountryCode: string;
   supplierVatNumber: string;
   taxableSupplyDate: Date;
@@ -49,6 +50,7 @@ export type ControlStatementA2Row = {
 /** B.1 / B.2 – přijatá plnění po dokladech (dodavatel s českým DIČ). */
 export type ControlStatementBRow = {
   document: VatEntryDocument;
+  counterpartyName: string;
   /** Kmenová (číselná) část DIČ dodavatele. */
   supplierVatId: string;
   taxableSupplyDate: Date;
@@ -128,6 +130,7 @@ function mapReceived(entries: VatEntry[]) {
       }
       a2.push({
         document: group.document,
+        counterpartyName: first.counterparty.name,
         supplierCountryCode: vatId.countryCode,
         supplierVatNumber: vatId.number,
         taxableSupplyDate: first.taxableSupplyDate,
@@ -141,6 +144,7 @@ function mapReceived(entries: VatEntry[]) {
       }
       b1.push({
         document: group.document,
+        counterpartyName: first.counterparty.name,
         supplierVatId: requireCzVatId(first),
         taxableSupplyDate: first.taxableSupplyDate,
         sums,
@@ -151,6 +155,7 @@ function mapReceived(entries: VatEntry[]) {
       if (group.document.totalWithVat.gt(KH_A4_THRESHOLD)) {
         b2.push({
           document: group.document,
+          counterpartyName: first.counterparty.name,
           supplierVatId,
           taxableSupplyDate: first.taxableSupplyDate,
           sums,

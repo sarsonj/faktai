@@ -226,6 +226,104 @@ describe('TaxReportsService', () => {
     expect(result.fileName).toContain('77052030_DPHKH_20254Q.xml');
   });
 
+  it('previews received documents in control statement sections A.2, B.2 and B.3', async () => {
+    prisma.subject.findUnique.mockResolvedValue({
+      id: 'subject-1',
+      isVatPayer: true,
+      dic: 'CZ7705203044',
+    });
+    prisma.invoice.findMany.mockResolvedValue([]);
+    const received = (
+      id: string,
+      documentNumber: string,
+      supplierName: string,
+      supplierVatId: string,
+      vatRegime: string,
+      base: number,
+      vat: number,
+    ) => ({
+      id,
+      documentNumber,
+      supplierName,
+      supplierVatId,
+      vatRegime,
+      reverseChargeCode: null,
+      taxableSupplyDate: new Date('2026-11-07T00:00:00.000Z'),
+      totalWithoutVat: base,
+      totalVat: vat,
+      lines: [{ vatRate: 21, base, vat }],
+    });
+    prisma.receivedDocument.findMany.mockResolvedValue([
+      received(
+        'r-1',
+        '9BF0758D',
+        'Anthropic Ireland',
+        'IE4276970QH',
+        'eu_service',
+        4380.3,
+        919.86,
+      ),
+      received(
+        'r-2',
+        '4038590023',
+        'Alza.cz a.s.',
+        'CZ27082440',
+        'domestic_standard',
+        36355.37,
+        7634.63,
+      ),
+      received(
+        'r-3',
+        '4042007908',
+        'Alza.cz a.s.',
+        'CZ27082440',
+        'domestic_standard',
+        1042.83,
+        219.01,
+      ),
+    ]);
+
+    const result = await service.preview('user-1', {
+      reportType: 'control_statement',
+      periodType: 'quarter',
+      year: 2026,
+      value: 4,
+    });
+
+    expect(result.receivedDocumentCount).toBe(3);
+    expect(result.summary).toMatchObject({
+      a2: [
+        {
+          documentId: 'r-1',
+          documentNumber: '9BF0758D',
+          supplierName: 'Anthropic Ireland',
+          supplierVatId: 'IE4276970QH',
+          base21: '4380.30',
+          vat21: '919.86',
+        },
+      ],
+      b1: [],
+      b2: [
+        {
+          documentId: 'r-2',
+          documentNumber: '4038590023',
+          supplierName: 'Alza.cz a.s.',
+          supplierDic: '27082440',
+          totalWithVat: '43990.00',
+          base21: '36355.37',
+          vat21: '7634.63',
+        },
+      ],
+      b3: {
+        documentCount: 1,
+        base21: '1042.83',
+        vat21: '219.01',
+        base12: '0.00',
+        vat12: '0.00',
+      },
+    });
+  });
+
   it('rejects unsupported summary statement report type', async () => {
     prisma.subject.findUnique.mockResolvedValue({
       id: 'subject-1',

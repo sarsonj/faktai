@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileCode2, Info, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { exportTaxReportXml, previewVatReturn } from '../tax-reports-api';
+import { exportTaxReportXml, previewControlStatement, previewVatReturn } from '../tax-reports-api';
+import type { ControlStatementPreviewSummary } from '../tax-reports-api';
 import { getSubject } from '../subject-api';
 import { formatMoney } from '../lib/format';
 import { PageHeader } from '../components/app/PageHeader';
@@ -53,6 +55,136 @@ function PreviewRow({ label, row, value }: { label: string; row: string; value: 
   );
 }
 
+function money(value: string | number): string {
+  return formatMoney(value).replace(',00', '');
+}
+
+function KhSection({ code, title, children }: { code: string; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h4 className="m-0 text-sm font-semibold">
+        <span className="mr-2 text-xs text-muted-foreground tabular-nums">{code}</span>
+        {title}
+      </h4>
+      <ul className="m-0 flex list-none flex-col divide-y p-0">{children}</ul>
+    </div>
+  );
+}
+
+function KhRow({ label, detail, amount }: { label: string; detail?: string; amount: string }) {
+  return (
+    <li className="flex items-baseline justify-between gap-4 py-1.5 text-sm">
+      <span className="min-w-0">
+        <span className="block truncate">{label}</span>
+        {detail ? <span className="block truncate text-xs text-muted-foreground">{detail}</span> : null}
+      </span>
+      <span className="shrink-0 font-medium tabular-nums">{amount}</span>
+    </li>
+  );
+}
+
+function documentsLabel(count: number): string {
+  if (count === 1) return '1 doklad';
+  if (count >= 2 && count <= 4) return `${count} doklady`;
+  return `${count} dokladů`;
+}
+
+const vatOf = (sums: { vat21: string; vat12: string }) => Number(sums.vat21) + Number(sums.vat12);
+const baseOf = (sums: { base21: string; base12: string }) => Number(sums.base21) + Number(sums.base12);
+
+/** Náhled oddílů kontrolního hlášení (stejná data jako XML export). */
+export function ControlStatementPreview({ summary }: { summary: ControlStatementPreviewSummary }) {
+  const empty =
+    summary.a1.length + summary.a2.length + summary.a4.length + summary.b1.length + summary.b2.length === 0 &&
+    !summary.a5 &&
+    !summary.b3;
+  if (empty) {
+    return <p className="m-0 text-sm text-muted-foreground">V období nejsou žádné doklady.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      {summary.a1.length > 0 && (
+        <KhSection code="A.1" title="Vydané – přenesení daňové povinnosti">
+          {summary.a1.map((row) => (
+            <KhRow
+              key={row.invoiceId}
+              label={`${row.invoiceNumber} · ${row.customerName}`}
+              detail={`DIČ ${row.customerDic} · kód ${row.reverseChargeCode}`}
+              amount={`${money(row.totalWithoutVat)} základ`}
+            />
+          ))}
+        </KhSection>
+      )}
+      {summary.a2.length > 0 && (
+        <KhSection code="A.2" title="Přijaté z EU (daň přiznává příjemce)">
+          {summary.a2.map((row) => (
+            <KhRow
+              key={row.documentId}
+              label={`${row.documentNumber} · ${row.supplierName}`}
+              detail={`${row.supplierVatId} · základ ${money(baseOf(row))}`}
+              amount={`DPH ${money(vatOf(row))}`}
+            />
+          ))}
+        </KhSection>
+      )}
+      {summary.a4.length > 0 && (
+        <KhSection code="A.4" title="Vydané plátcům nad 10 000 Kč">
+          {summary.a4.map((row) => (
+            <KhRow
+              key={row.invoiceId}
+              label={`${row.invoiceNumber} · ${row.customerName}`}
+              detail={`DIČ ${row.customerDic}`}
+              amount={`${money(row.totalWithVat)} s DPH`}
+            />
+          ))}
+        </KhSection>
+      )}
+      {summary.a5 && (
+        <KhSection code="A.5" title="Vydané ostatní (souhrnně)">
+          <KhRow
+            label={documentsLabel(summary.a5.invoiceCount)}
+            detail={`základ ${money(baseOf(summary.a5))}`}
+            amount={`DPH ${money(vatOf(summary.a5))}`}
+          />
+        </KhSection>
+      )}
+      {summary.b1.length > 0 && (
+        <KhSection code="B.1" title="Přijaté – přenesení daňové povinnosti">
+          {summary.b1.map((row) => (
+            <KhRow
+              key={row.documentId}
+              label={`${row.documentNumber} · ${row.supplierName}`}
+              detail={`DIČ ${row.supplierDic}${row.reverseChargeCode ? ` · kód ${row.reverseChargeCode}` : ''} · základ ${money(baseOf(row))}`}
+              amount={`DPH ${money(vatOf(row))}`}
+            />
+          ))}
+        </KhSection>
+      )}
+      {summary.b2.length > 0 && (
+        <KhSection code="B.2" title="Přijaté nad 10 000 Kč">
+          {summary.b2.map((row) => (
+            <KhRow
+              key={row.documentId}
+              label={`${row.documentNumber} · ${row.supplierName}`}
+              detail={`DIČ ${row.supplierDic} · základ ${money(baseOf(row))}`}
+              amount={`DPH ${money(vatOf(row))}`}
+            />
+          ))}
+        </KhSection>
+      )}
+      {summary.b3 && (
+        <KhSection code="B.3" title="Přijaté ostatní (souhrnně)">
+          <KhRow
+            label={documentsLabel(summary.b3.documentCount)}
+            detail={`základ ${money(baseOf(summary.b3))}`}
+            amount={`DPH ${money(vatOf(summary.b3))}`}
+          />
+        </KhSection>
+      )}
+    </div>
+  );
+}
+
 function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodType }) {
   const [period, setPeriod] = useState<Period>(() => previousPeriod(initialPeriodType));
   const [exporting, setExporting] = useState<TaxReportType | null>(null);
@@ -65,6 +197,11 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
     retry: false,
   });
   const rows = preview.data?.summary.rows;
+  const khPreview = useQuery({
+    queryKey: ['tax-preview-kh', period],
+    queryFn: () => previewControlStatement(period),
+    retry: false,
+  });
 
   const onExport = async (reportType: TaxReportType) => {
     setExporting(reportType);
@@ -196,9 +333,17 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
             <CardDescription>{periodLabel(period)}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
-            <p className="m-0 text-sm text-muted-foreground">
-              Vydané: přenesení (A.1), plátcům nad 10 000 Kč (A.4), ostatní (A.5). Přijaté: z EU (A.2), přenesení
-              (B.1), nad 10 000 Kč (B.2), ostatní (B.3). XML se před stažením ověří proti schématu finanční správy.
+            {khPreview.isPending ? (
+              <p className="m-0 text-sm text-muted-foreground">Počítám…</p>
+            ) : khPreview.isError ? (
+              <p className="m-0 text-sm text-destructive">
+                {khPreview.error instanceof Error ? khPreview.error.message : 'Náhled se nepodařilo spočítat.'}
+              </p>
+            ) : (
+              <ControlStatementPreview summary={khPreview.data.summary} />
+            )}
+            <p className="m-0 text-xs text-muted-foreground">
+              XML se před stažením ověří proti schématu finanční správy.
             </p>
             <Button
               variant="outline"

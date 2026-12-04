@@ -64,3 +64,44 @@ export function previewVatReturn(
 ): Promise<TaxReportPreview & { receivedDocumentCount: number; summary: { rows: VatReturnPreviewRows } }> {
   return apiRequest('/tax-reports/preview', { method: 'POST', body: { ...payload, reportType: 'vat_return' } });
 }
+
+type RateSumsPreview = { base21: string; vat21: string; base12: string; vat12: string };
+
+export type ControlStatementPreviewSummary = {
+  a1: Array<{
+    invoiceId: string;
+    invoiceNumber: string;
+    customerName: string;
+    customerDic: string;
+    reverseChargeCode: string;
+    totalWithoutVat: string;
+  }>;
+  a4: Array<{ invoiceId: string; invoiceNumber: string; customerName: string; customerDic: string; totalWithVat: string }>;
+  a5: (RateSumsPreview & { invoiceCount: number }) | null;
+  a2: Array<RateSumsPreview & { documentId: string; documentNumber: string; supplierName: string; supplierVatId: string }>;
+  b1: Array<
+    RateSumsPreview & {
+      documentId: string;
+      documentNumber: string;
+      supplierName: string;
+      supplierDic: string;
+      reverseChargeCode: string | null;
+    }
+  >;
+  b2: Array<
+    RateSumsPreview & {
+      documentId: string;
+      documentNumber: string;
+      supplierName: string;
+      supplierDic: string;
+      totalWithVat: string;
+    }
+  >;
+  b3: (RateSumsPreview & { documentCount: number }) | null;
+};
+
+export function previewControlStatement(
+  payload: Omit<TaxReportRequest, 'reportType'>,
+): Promise<TaxReportPreview & { receivedDocumentCount: number; summary: ControlStatementPreviewSummary }> {
+  return apiRequest('/tax-reports/preview', { method: 'POST', body: { ...payload, reportType: 'control_statement' } });
+}

@@ -444,6 +444,13 @@ Doména: `received-document/domain/received-calculation.ts` (výpočet, validace
 - `year`
 - `value` (1-12 nebo 1-4)
 
+`POST /tax-reports/preview` výstup `summary`:
+- `vat_return`: `rows` (řádky přiznání `r1_base` … `r65_excessDeduction`),
+- `control_statement` (CR-0063): oddíly ze stejného mapování jako XML:
+  - vydané: `a1[]`, `a4[]`, `a5` (souhrn nebo `null`),
+  - přijaté: `a2[]` (VAT ID dodavatele z EU), `b1[]`, `b2[]` (kmenové DIČ dodavatele), `b3` (souhrn nebo `null`),
+  - částky po sazbách: `base21`, `vat21`, `base12`, `vat12`.
+
 `POST /tax-reports/export`:
 - stejné vstupy jako preview
 - odpověď: `application/xml`

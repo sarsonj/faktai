@@ -20,7 +20,10 @@ import {
   vatEntriesFromIssuedInvoice,
   vatEntriesFromReceivedDocument,
 } from '../tax/vat-entries';
-import { mapControlStatement } from './mapping/control-statement.mapping';
+import {
+  RateSums,
+  mapControlStatement,
+} from './mapping/control-statement.mapping';
 import { mapVatReturn } from './mapping/vat-return.mapping';
 import { validateFuXml } from './fu-xsd-validator';
 import { TaxReportRequestDto } from './dto/tax-report-request.dto';
@@ -235,6 +238,12 @@ export class TaxReportsService {
 
   private buildControlStatementSummary(entries: VatEntry[]) {
     const kh = mapControlStatement(entries);
+    const rateSums = (sums: RateSums) => ({
+      base21: sums.base21.toFixed(2),
+      vat21: sums.vat21.toFixed(2),
+      base12: sums.base12.toFixed(2),
+      vat12: sums.vat12.toFixed(2),
+    });
     return {
       a1: kh.a1.map((row) => ({
         invoiceId: row.document.id,
@@ -259,6 +268,32 @@ export class TaxReportsService {
             base12: kh.a5.base12.toFixed(2),
             vat12: kh.a5.vat12.toFixed(2),
           }
+        : null,
+      a2: kh.a2.map((row) => ({
+        documentId: row.document.id,
+        documentNumber: row.document.number,
+        supplierName: row.counterpartyName,
+        supplierVatId: `${row.supplierCountryCode}${row.supplierVatNumber}`,
+        ...rateSums(row.sums),
+      })),
+      b1: kh.b1.map((row) => ({
+        documentId: row.document.id,
+        documentNumber: row.document.number,
+        supplierName: row.counterpartyName,
+        supplierDic: row.supplierVatId,
+        reverseChargeCode: row.reverseChargeCode ?? null,
+        ...rateSums(row.sums),
+      })),
+      b2: kh.b2.map((row) => ({
+        documentId: row.document.id,
+        documentNumber: row.document.number,
+        supplierName: row.counterpartyName,
+        supplierDic: row.supplierVatId,
+        totalWithVat: row.document.totalWithVat.toFixed(2),
+        ...rateSums(row.sums),
+      })),
+      b3: kh.b3
+        ? { documentCount: kh.b3.documentCount, ...rateSums(kh.b3) }
         : null,
     };
   }
