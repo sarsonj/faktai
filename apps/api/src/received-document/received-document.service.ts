@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   PayloadTooLargeException,
@@ -32,6 +33,11 @@ import {
 } from './received-document.mapper';
 import { sqliteYearOf } from '../prisma/sqlite-sql';
 import { matchesSearch } from '../utils/search';
+import {
+  formatReceivedInternalNumber,
+  isUniqueViolation,
+  nextReceivedSequence,
+} from './domain/received-numbering';
 
 const WITH_RELATIONS = { lines: true, attachments: true } as const;
 
@@ -212,6 +218,7 @@ export class ReceivedDocumentService {
         where: { ...where },
         select: {
           id: true,
+          internalNumber: true,
           documentNumber: true,
           supplierName: true,
           description: true,
@@ -221,7 +228,12 @@ export class ReceivedDocumentService {
         in: candidates
           .filter((row) =>
             matchesSearch(
-              [row.documentNumber, row.supplierName, row.description],
+              [
+                row.internalNumber,
+                row.documentNumber,
+                row.supplierName,
+                row.description,
+              ],
               q,
             ),
           )
@@ -262,15 +274,53 @@ export class ReceivedDocumentService {
   ): Promise<ReceivedDocumentView> {
     const subject = await this.subjectOf(userId);
     const data = await this.toData(dto, subject);
-    const created = await this.prisma.receivedDocument.create({
-      data: {
-        ...data.document,
-        subjectId: subject.id,
-        lines: { create: data.lines },
-      },
-      include: WITH_RELATIONS,
+    // Souběžné založení může vybrat stejné číslo; unikátní index to odchytí.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const created = await this.prisma.$transaction(async (tx) =>
+          tx.receivedDocument.create({
+            data: {
+              ...data.document,
+              internalNumber: await this.nextInternalNumber(tx, subject.id),
+              subjectId: subject.id,
+              lines: { create: data.lines },
+            },
+            include: WITH_RELATIONS,
+          }),
+        );
+        return mapReceivedDocument(created);
+      } catch (error) {
+        if (!isUniqueViolation(error, 'internalNumber')) {
+          throw error;
+        }
+      }
+    }
+    throw new ConflictException(
+      'Nepodařilo se přidělit interní číslo dokladu, zkuste to znovu.',
+    );
+  }
+
+  /**
+   * Interní číslo = PD + rok zaevidování + čtyřmístné pořadí (CR-0065).
+   * Pořadí navazuje na nejvyšší číslo roku, takže smazání posledního
+   * dokladu číslo uvolní.
+   */
+  private async nextInternalNumber(
+    db: Prisma.TransactionClient,
+    subjectId: string,
+  ): Promise<string> {
+    const year = new Date().getFullYear();
+    const rows = await db.receivedDocument.findMany({
+      where: { subjectId, internalNumber: { startsWith: `PD${year}` } },
+      select: { internalNumber: true },
     });
-    return mapReceivedDocument(created);
+    return formatReceivedInternalNumber(
+      year,
+      nextReceivedSequence(
+        rows.map((row) => row.internalNumber),
+        year,
+      ),
+    );
   }
 
   async update(

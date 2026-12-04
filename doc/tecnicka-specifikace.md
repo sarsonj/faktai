@@ -394,10 +394,11 @@ Backend validace:
 - `availableYears[]` (roky, pro které má subjekt alespoň jeden doklad)
 
 Pravidla:
-- `DELETE` je povoleno pro všechny stavy faktury.
+- `DELETE` je povoleno pro koncept vždy; u vystavené / uhrazené faktury s automatickým číslem jen pokud jde o nejvyšší číslo roku, jinak `409` (CR-0065).
 - Výchozí `year` je aktuální rok (pokud není explicitně zadán).
 - `reserve-number` vrací pouze read-only preview dalšího čísla v roční řadě podle `issueDate` (bez rezervace/bez zápisu).
-- `issue` běží transakčně; číslo faktury doplní jen pokud historický draft číslo nemá.
+- `POST /invoices` a `POST /invoices/:id/copy` vytvoří koncept bez čísla (pokud není zadané vlastní číslo) a s prázdným VS (CR-0065).
+- `issue` běží transakčně; konceptu bez čísla přidělí číslo `max(auto YYYYNNNNNN v roce) + 1`. `InvoiceNumberSequence` se nastaví na přidělenou hodnotu (evidence, ne zdroj čísla).
 - `mark-paid`:
   - pro `issued/overdue` nastaví `status=paid` + `paid_at` (default `today`, nebo explicitní datum z payloadu),
   - pro `paid` umožní změnit `paid_at`, pokud je v payloadu explicitní datum.
@@ -433,7 +434,7 @@ Pravidla:
 
 Cizí měna (CR-0064): `POST|PATCH /received-documents` přijímá `currency` (ISO 4217, výchozí `CZK`) a `exchangeRate` (Kč za 1 jednotku, max. 6 desetinných míst). U cizí měny jsou `lines[].base|vat` v měně dokladu; bez `exchangeRate` server použije kurz ČNB k `taxableSupplyDate`. Přepočet: `base = round2(baseForeign × kurz)`, DPH u tuzemska `round2(vatForeign × kurz)` (jinak dopočet), u samovyměření vždy `round2(base × sazba)`. Odpověď navíc obsahuje `currency`, `exchangeRate`, `exchangeRateDate` (den lístku ČNB; `null` = ruční kurz), `totalPayableForeign` a u řádků `baseForeign`, `vatForeign`. Při úpravě se stejným kurzem a měnou zůstává `exchangeRateDate` zachováno.
 
-Datový model: `ReceivedDocument` (enum `ReceivedVatRegime`, `taxableSupplyDate`, `deductionDate`, `totalWithoutVat`, `totalVat`, `totalPayable`, `currency`, `exchangeRate`, `exchangeRateDate`, `totalPayableForeign`), `ReceivedDocumentLine` (sazba, základ, DPH v Kč; `baseForeign`, `vatForeign` v měně dokladu), `ReceivedDocumentAttachment` (metadata; soubor v `ATTACHMENTS_DIR` pod náhodným `storageKey`).
+Datový model: `ReceivedDocument` (`internalNumber` – interní číslo `PD` + rok zaevidování + pořadí, unikátní v subjektu, přidělí se při založení jako max + 1 v roce (CR-0065); enum `ReceivedVatRegime`, `taxableSupplyDate`, `deductionDate`, `totalWithoutVat`, `totalVat`, `totalPayable`, `currency`, `exchangeRate`, `exchangeRateDate`, `totalPayableForeign`), `ReceivedDocumentLine` (sazba, základ, DPH v Kč; `baseForeign`, `vatForeign` v měně dokladu), `ReceivedDocumentAttachment` (metadata; soubor v `ATTACHMENTS_DIR` pod náhodným `storageKey`).
 Doména: `received-document/domain/received-calculation.ts` (výpočet, validace podle režimu), `tax/vat-id.ts` (VAT ID z EU).
 Úložiště: `storage/attachment-storage.service.ts`; `ATTACHMENTS_DIR` (výchozí `./storage/attachments`, v Docker image `/data/attachments`, v CapRoveru persistent directory `/data`).
 
@@ -506,7 +507,7 @@ Poznámka:
 1. Validace draftu.
 2. DB transakce:
    - update faktury na `issued`,
-   - pokud historický draft nemá `invoiceNumber`, backend při transakčním zápisu přidělí další volné číslo podle `max(auto YYYYNNNNNN v roce) + 1`,
+   - pokud draft nemá `invoiceNumber` (běžný stav od CR-0065), backend při transakčním zápisu přidělí další číslo podle `max(auto YYYYNNNNNN v roce) + 1`,
    - `variableSymbol` se zachová (pokud je prázdný, doplní se `invoiceNumber`).
 3. Commit.
 

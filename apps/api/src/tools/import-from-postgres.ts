@@ -17,6 +17,7 @@ import Decimal from 'decimal.js';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Client, types } from 'pg';
+import { formatReceivedInternalNumber } from '../received-document/domain/received-numbering';
 
 /** Pořadí tabulek respektuje cizí klíče. */
 export const IMPORT_ORDER = [
@@ -137,6 +138,7 @@ export async function importData(
     const result = await source.query<Row>(`SELECT * FROM "${model.name}"`);
     sourceRows.set(model.name, result.rows);
   }
+  assignReceivedInternalNumbers(sourceRows.get('ReceivedDocument') ?? []);
 
   const counts: Record<string, number> = {};
   const sums: Record<string, string> = {};
@@ -281,4 +283,28 @@ if (require.main === module) {
     );
     process.exit(1);
   });
+}
+
+/**
+ * Stará PostgreSQL databáze interní čísla přijatých dokladů nemá (CR-0065).
+ * Doplní se stejně jako migrace v SQLite: PD + rok zaevidování + pořadí.
+ */
+export function assignReceivedInternalNumbers(rows: Row[]): void {
+  const sorted = [...rows].sort(
+    (a, b) =>
+      new Date(a.createdAt as string | Date).getTime() -
+        new Date(b.createdAt as string | Date).getTime() ||
+      String(a.id).localeCompare(String(b.id)),
+  );
+  const counters = new Map<string, number>();
+  for (const row of sorted) {
+    if (row.internalNumber) {
+      continue;
+    }
+    const year = new Date(row.createdAt as string | Date).getUTCFullYear();
+    const key = `${String(row.subjectId)}:${year}`;
+    const next = (counters.get(key) ?? 0) + 1;
+    counters.set(key, next);
+    row.internalNumber = formatReceivedInternalNumber(year, next);
+  }
 }

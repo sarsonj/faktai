@@ -123,67 +123,54 @@ export class InvoiceService {
     return maxSequence;
   }
 
+  /**
+   * Další číslo řady = nejvyšší existující číslo roku + 1 (CR-0065).
+   * Číslo se přiděluje až při vystavení, takže řada nemá díry po smazaných
+   * nebo nevystavených konceptech. Zápis do InvoiceNumberSequence slouží jen
+   * jako zámek a evidence posledního přiděleného čísla; unikátní index na
+   * čísle faktury pak odchytí souběh (volající zkusí znovu).
+   */
   private async reserveNextInvoiceNumber(
     db: DbClient,
     subjectId: string,
     year: number,
   ): Promise<string> {
-    const sequenceWhere = {
-      subjectId_periodYear: {
-        subjectId,
-        periodYear: year,
-      },
-    };
-    const maxSequence = await this.getMaxAutoInvoiceSequenceForYear(
-      db,
-      subjectId,
-      year,
-    );
+    const next =
+      (await this.getMaxAutoInvoiceSequenceForYear(db, subjectId, year)) + 1;
 
     await db.invoiceNumberSequence.upsert({
-      where: sequenceWhere,
+      where: {
+        subjectId_periodYear: {
+          subjectId,
+          periodYear: year,
+        },
+      },
       create: {
         subjectId,
         periodYear: year,
-        currentValue: maxSequence,
+        currentValue: next,
       },
-      update: {},
-    });
-
-    await db.invoiceNumberSequence.updateMany({
-      where: {
-        subjectId,
-        periodYear: year,
-        currentValue: {
-          lt: maxSequence,
-        },
-      },
-      data: {
-        currentValue: maxSequence,
+      update: {
+        currentValue: next,
       },
     });
 
-    const next = await db.invoiceNumberSequence.update({
-      where: sequenceWhere,
-      data: {
-        currentValue: {
-          increment: 1,
-        },
-      },
-      select: {
-        currentValue: true,
-      },
-    });
-
-    return formatInvoiceNumber(year, next.currentValue);
+    return formatInvoiceNumber(year, next);
   }
 
+  /**
+   * Koncept bez čísla a bez zadaného VS má VS prázdný; doplní se při
+   * vystavení z přiděleného čísla.
+   */
   private resolveVariableSymbol(
     dto: UpsertInvoiceDto,
-    invoiceNumber: string,
+    invoiceNumber: string | null,
   ): string {
     const explicit = this.normalizeOptionalText(dto.variableSymbol);
     const candidate = explicit ?? invoiceNumber;
+    if (candidate === null) {
+      return '';
+    }
 
     if (!/^\d{1,10}$/.test(candidate)) {
       throw new BadRequestException('Variable symbol must have 1-10 digits');
@@ -477,64 +464,52 @@ export class InvoiceService {
     const explicitInvoiceNumber = this.normalizeInvoiceNumber(
       dto.invoiceNumber,
     );
-    const issueYear = issueDate.getUTCFullYear();
+    // Koncept číslo nedostává (CR-0065) – přidělí se až při vystavení,
+    // aby smazaný nebo nevystavený koncept nevytvořil díru v řadě.
+    const invoiceNumber = explicitInvoiceNumber;
+    const variableSymbol = this.resolveVariableSymbol(dto, invoiceNumber);
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const invoiceNumber =
-        explicitInvoiceNumber ??
-        (await this.prisma.$transaction((tx) =>
-          this.reserveNextInvoiceNumber(tx, subject.id, issueYear),
-        ));
-      const variableSymbol = this.resolveVariableSymbol(dto, invoiceNumber);
-
-      try {
-        const created = await this.prisma.invoice.create({
-          data: {
-            subjectId: subject.id,
-            status: 'draft',
-            invoiceNumber,
-            variableSymbol,
-            issueDate,
-            taxableSupplyDate,
-            dueDate,
-            paymentMethod: dto.paymentMethod ?? 'bank_transfer',
-            taxClassification: dto.taxClassification,
-            reverseChargeCode: this.resolveReverseChargeCode(
-              dto.taxClassification,
-              dto.reverseChargeCode,
-            ),
-            customerName: dto.customerName.trim(),
-            customerIco: this.normalizeIco(dto.customerIco),
-            customerDic: this.normalizeOptionalText(dto.customerDic),
-            customerStreet: dto.customerStreet.trim(),
-            customerCity: dto.customerCity.trim(),
-            customerPostalCode: this.normalizePostalCode(
-              dto.customerPostalCode,
-            ),
-            customerCountryCode: dto.customerCountryCode,
-            note: this.normalizeOptionalText(dto.note),
-            supplierSnapshot: Prisma.JsonNull,
-            totalWithoutVat: computed.totalWithoutVat,
-            totalVat: computed.totalVat,
-            totalWithVat: computed.totalWithVat,
-            items: {
-              create: computed.items,
-            },
+    try {
+      const created = await this.prisma.invoice.create({
+        data: {
+          subjectId: subject.id,
+          status: 'draft',
+          invoiceNumber,
+          variableSymbol,
+          issueDate,
+          taxableSupplyDate,
+          dueDate,
+          paymentMethod: dto.paymentMethod ?? 'bank_transfer',
+          taxClassification: dto.taxClassification,
+          reverseChargeCode: this.resolveReverseChargeCode(
+            dto.taxClassification,
+            dto.reverseChargeCode,
+          ),
+          customerName: dto.customerName.trim(),
+          customerIco: this.normalizeIco(dto.customerIco),
+          customerDic: this.normalizeOptionalText(dto.customerDic),
+          customerStreet: dto.customerStreet.trim(),
+          customerCity: dto.customerCity.trim(),
+          customerPostalCode: this.normalizePostalCode(dto.customerPostalCode),
+          customerCountryCode: dto.customerCountryCode,
+          note: this.normalizeOptionalText(dto.note),
+          supplierSnapshot: Prisma.JsonNull,
+          totalWithoutVat: computed.totalWithoutVat,
+          totalVat: computed.totalVat,
+          totalWithVat: computed.totalWithVat,
+          items: {
+            create: computed.items,
           },
-        });
+        },
+      });
 
-        return this.getInvoiceDetail(userId, created.id);
-      } catch (error) {
-        if (!this.isInvoiceNumberUniqueViolation(error)) {
-          throw error;
-        }
-        if (explicitInvoiceNumber) {
-          throw new ConflictException('Invoice number already exists.');
-        }
+      return this.getInvoiceDetail(userId, created.id);
+    } catch (error) {
+      if (this.isInvoiceNumberUniqueViolation(error)) {
+        throw new ConflictException('Invoice number already exists.');
       }
+      throw error;
     }
-
-    throw new ConflictException('Failed to assign unique invoice number.');
   }
 
   async updateInvoice(
@@ -565,61 +540,50 @@ export class InvoiceService {
       subject,
       dto,
     );
-    const issueYear = issueDate.getUTCFullYear();
+    // Koncept bez čísla zůstává bez čísla až do vystavení (CR-0065).
+    const invoiceNumber = current.invoiceNumber;
+    const variableSymbol = this.resolveVariableSymbol(dto, invoiceNumber);
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const invoiceNumber =
-        current.invoiceNumber ??
-        (await this.prisma.$transaction((tx) =>
-          this.reserveNextInvoiceNumber(tx, subject.id, issueYear),
-        ));
-
-      const variableSymbol = this.resolveVariableSymbol(dto, invoiceNumber);
-
-      try {
-        const updated = await this.prisma.invoice.update({
-          where: { id: current.id },
-          data: {
-            invoiceNumber,
-            variableSymbol,
-            issueDate,
-            taxableSupplyDate,
-            dueDate,
-            paymentMethod: dto.paymentMethod ?? 'bank_transfer',
-            taxClassification: dto.taxClassification,
-            reverseChargeCode: this.resolveReverseChargeCode(
-              dto.taxClassification,
-              dto.reverseChargeCode,
-            ),
-            customerName: dto.customerName.trim(),
-            customerIco: this.normalizeIco(dto.customerIco),
-            customerDic: this.normalizeOptionalText(dto.customerDic),
-            customerStreet: dto.customerStreet.trim(),
-            customerCity: dto.customerCity.trim(),
-            customerPostalCode: this.normalizePostalCode(
-              dto.customerPostalCode,
-            ),
-            customerCountryCode: dto.customerCountryCode,
-            note: this.normalizeOptionalText(dto.note),
-            totalWithoutVat: computed.totalWithoutVat,
-            totalVat: computed.totalVat,
-            totalWithVat: computed.totalWithVat,
-            items: {
-              deleteMany: {},
-              create: computed.items,
-            },
+    try {
+      const updated = await this.prisma.invoice.update({
+        where: { id: current.id },
+        data: {
+          invoiceNumber,
+          variableSymbol,
+          issueDate,
+          taxableSupplyDate,
+          dueDate,
+          paymentMethod: dto.paymentMethod ?? 'bank_transfer',
+          taxClassification: dto.taxClassification,
+          reverseChargeCode: this.resolveReverseChargeCode(
+            dto.taxClassification,
+            dto.reverseChargeCode,
+          ),
+          customerName: dto.customerName.trim(),
+          customerIco: this.normalizeIco(dto.customerIco),
+          customerDic: this.normalizeOptionalText(dto.customerDic),
+          customerStreet: dto.customerStreet.trim(),
+          customerCity: dto.customerCity.trim(),
+          customerPostalCode: this.normalizePostalCode(dto.customerPostalCode),
+          customerCountryCode: dto.customerCountryCode,
+          note: this.normalizeOptionalText(dto.note),
+          totalWithoutVat: computed.totalWithoutVat,
+          totalVat: computed.totalVat,
+          totalWithVat: computed.totalWithVat,
+          items: {
+            deleteMany: {},
+            create: computed.items,
           },
-        });
+        },
+      });
 
-        return this.getInvoiceDetail(userId, updated.id);
-      } catch (error) {
-        if (!this.isInvoiceNumberUniqueViolation(error)) {
-          throw error;
-        }
+      return this.getInvoiceDetail(userId, updated.id);
+    } catch (error) {
+      if (this.isInvoiceNumberUniqueViolation(error)) {
+        throw new ConflictException('Invoice number already exists.');
       }
+      throw error;
     }
-
-    throw new ConflictException('Failed to assign unique invoice number.');
   }
 
   async copyInvoice(
@@ -649,53 +613,38 @@ export class InvoiceService {
       isVatPayer: subject.isVatPayer,
       classification: source.taxClassification,
     });
-    const issueYear = issueDate.getUTCFullYear();
+    const copied = await this.prisma.invoice.create({
+      data: {
+        subjectId: subject.id,
+        status: 'draft',
+        // Kopie je koncept – číslo i VS dostane až při vystavení (CR-0065).
+        invoiceNumber: null,
+        variableSymbol: '',
+        issueDate,
+        taxableSupplyDate: issueDate,
+        dueDate,
+        paymentMethod: source.paymentMethod,
+        taxClassification: source.taxClassification,
+        reverseChargeCode: source.reverseChargeCode,
+        customerName: source.customerName,
+        customerIco: source.customerIco,
+        customerDic: source.customerDic,
+        customerStreet: source.customerStreet,
+        customerCity: source.customerCity,
+        customerPostalCode: source.customerPostalCode,
+        customerCountryCode: source.customerCountryCode,
+        note: source.note,
+        supplierSnapshot: Prisma.JsonNull,
+        totalWithoutVat: computed.totalWithoutVat,
+        totalVat: computed.totalVat,
+        totalWithVat: computed.totalWithVat,
+        items: {
+          create: computed.items,
+        },
+      },
+    });
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const invoiceNumber = await this.prisma.$transaction((tx) =>
-        this.reserveNextInvoiceNumber(tx, subject.id, issueYear),
-      );
-
-      try {
-        const copied = await this.prisma.invoice.create({
-          data: {
-            subjectId: subject.id,
-            status: 'draft',
-            invoiceNumber,
-            variableSymbol: invoiceNumber,
-            issueDate,
-            taxableSupplyDate: issueDate,
-            dueDate,
-            paymentMethod: source.paymentMethod,
-            taxClassification: source.taxClassification,
-            reverseChargeCode: source.reverseChargeCode,
-            customerName: source.customerName,
-            customerIco: source.customerIco,
-            customerDic: source.customerDic,
-            customerStreet: source.customerStreet,
-            customerCity: source.customerCity,
-            customerPostalCode: source.customerPostalCode,
-            customerCountryCode: source.customerCountryCode,
-            note: source.note,
-            supplierSnapshot: Prisma.JsonNull,
-            totalWithoutVat: computed.totalWithoutVat,
-            totalVat: computed.totalVat,
-            totalWithVat: computed.totalWithVat,
-            items: {
-              create: computed.items,
-            },
-          },
-        });
-
-        return this.getInvoiceDetail(userId, copied.id);
-      } catch (error) {
-        if (!this.isInvoiceNumberUniqueViolation(error)) {
-          throw error;
-        }
-      }
-    }
-
-    throw new ConflictException('Failed to assign unique invoice number.');
+    return this.getInvoiceDetail(userId, copied.id);
   }
 
   /**
@@ -1036,6 +985,26 @@ export class InvoiceService {
       subject.id,
       invoiceId,
     );
+
+    // Smazání čísla uprostřed řady by vytvořilo díru (CR-0065). Vystavenou
+    // fakturu z řady lze smazat jen jako poslední číslo roku; ostatní se
+    // opravují úpravou faktury.
+    if (current.status !== 'draft' && current.invoiceNumber) {
+      const year = current.issueDate.getUTCFullYear();
+      const sequence = parseInvoiceSequenceForYear(current.invoiceNumber, year);
+      if (sequence !== null) {
+        const max = await this.getMaxAutoInvoiceSequenceForYear(
+          this.prisma,
+          subject.id,
+          year,
+        );
+        if (sequence < max) {
+          throw new ConflictException(
+            'Vystavenou fakturu lze smazat jen jako poslední v číselné řadě, jinak by v řadě vznikla díra. Fakturu místo toho upravte.',
+          );
+        }
+      }
+    }
 
     await this.prisma.invoice.delete({
       where: {

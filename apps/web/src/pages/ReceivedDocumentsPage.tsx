@@ -73,7 +73,7 @@ export function ReceivedDocumentsPage() {
 
   const onDelete = async (item: ReceivedDocument) => {
     const ok = await confirm({
-      title: `Smazat doklad ${item.documentNumber}?`,
+      title: `Smazat doklad ${item.internalNumber} (${item.documentNumber})?`,
       description: 'Smažou se i nahrané přílohy. Tato akce je nevratná.',
       confirmLabel: 'Smazat',
       destructive: true,
@@ -175,10 +175,13 @@ export function ReceivedDocumentsPage() {
                   <TableCell className="pl-4 align-top">
                     <Link
                       to={withContext(`/received/${item.id}`)}
-                      className="font-semibold text-primary no-underline hover:underline"
+                      className="font-semibold whitespace-nowrap text-primary no-underline hover:underline"
                     >
-                      {item.documentNumber}
+                      {item.internalNumber}
                     </Link>
+                    <div className="mt-0.5 text-[13px] whitespace-nowrap text-muted-foreground" title="Číslo dokladu dodavatele">
+                      {item.documentNumber}
+                    </div>
                   </TableCell>
                   <TableCell className="w-full max-w-0 align-top">
                     <div className="truncate font-medium" title={item.supplierName}>

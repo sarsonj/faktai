@@ -370,11 +370,11 @@ Umožnit uživateli vytvořit novou fakturu, vytvořit kopii existující faktur
 
 #### 3.4.3 Chování dle režimu
 - Režim `create`:
-  - při uložení nového dokladu se přidělí číslo faktury z roční řady `YYYYNNNNNN` (`YYYY` + pořadí v roce, např. `2026000001`),
+  - číslo faktury z roční řady `YYYYNNNNNN` (`YYYY` + pořadí v roce, např. `2026000001`) se přidělí až při vystavení (CR-0065); uložený koncept číslo nemá,
   - pro jiný rok běží pořadí od `1`,
   - v běžném formuláři není číslo dokladu editovatelné pole; v pokročilé sekci lze zapnout vlastní číslo dokladu,
-  - číslo dokladu je v UI zobrazeno v nadpisu stránky (`Nová faktura {číslo}`),
-  - variabilní symbol se předvyplní číslem dokladu, ale zůstává editovatelný,
+  - nadpis stránky ukazuje předběžné číslo, které faktura dostane, když bude vystavena jako další (`Nová faktura {číslo}`),
+  - variabilní symbol se při vystavení doplní číslem dokladu, pokud ho uživatel nezadal ručně,
   - `issueDate` default dnešní datum,
   - `dueDate` default `issueDate + defaultDueDays` (Scope 1, aktuálně 14 dní),
   - dodavatel je předvyplněn ze subjektu.
@@ -428,12 +428,12 @@ Umožnit uživateli vytvořit novou fakturu, vytvořit kopii existující faktur
 
 ### 3.7 Funkční pravidla
 1. Fakturu lze vystavit jen pokud má všechny povinné údaje a alespoň 1 položku.
-2. Nový doklad dostane při vytvoření číslo faktury `YYYYNNNNNN` jako `max(pořadí pro rok) + 1`; pro každý rok se čísluje zvlášť od `1`.
-3. Pouhé otevření obrazovky `Nová faktura` nebo změna data vystavení bez uložení dokladu nesmí vytvářet díry v číselné řadě.
+2. Faktura dostane číslo `YYYYNNNNNN` až při vystavení, jako `max(pořadí pro rok) + 1`; pro každý rok se čísluje zvlášť od `1` (CR-0065). Koncept a kopie faktury číslo nemají.
+3. Číselná řada nesmí mít díry: otevření obrazovky `Nová faktura`, změna data vystavení, uložení konceptu ani jeho smazání číslo nespotřebuje.
 4. Dvě faktury stejného subjektu nesmí mít stejné číslo faktury (server-side validace unikátnosti).
-5. Variabilní symbol se při založení faktury předvyplní hodnotou `invoiceNumber`, ale uživatel ho může změnit.
+5. Variabilní symbol se při vystavení doplní hodnotou `invoiceNumber`, pokud ho uživatel nezadal ručně.
 6. `overdue` se může počítat automaticky dávkou nebo při načtení (dle implementace), ale pravidlo je `dueDate < dnes` a `status != paid`.
-7. Hard delete je ve v1 povolen i pro vystavené a uhrazené faktury.
+7. Koncept lze smazat vždy. Vystavenou nebo uhrazenou fakturu z automatické řady lze smazat jen jako poslední číslo svého roku, jinak by v řadě vznikla díra (CR-0065); ostatní faktury se opravují úpravou.
 8. Po vystavení se uloží snapshot dodavatele i odběratele pro historickou konzistenci.
 9. Změna údajů subjektu po vystavení faktury historický snapshot sama od sebe nepřepisuje.
 10. V detailu faktury se zobrazuje účet dodavatele použitý pro danou fakturu.
@@ -461,10 +461,10 @@ Umožnit uživateli vytvořit novou fakturu, vytvořit kopii existující faktur
 ### 3.9 Akceptační kritéria (Scope 3)
 1. Uživatel dokáže vytvořit koncept faktury a později jej dokončit.
 2. Uživatel dokáže vytvořit fakturu kopií existující faktury.
-3. Vytvoření nového dokladu vždy přiřadí číslo dle `YYYYNNNNNN` a pro jiný rok se pořadí restartuje od `1`.
-4. `variableSymbol` je předvyplněn z čísla dokladu a lze ho ručně změnit.
+3. Vystavení faktury přiřadí číslo dle `YYYYNNNNNN` navazující na poslední číslo roku; pro jiný rok se pořadí restartuje od `1`.
+4. `variableSymbol` se doplní z čísla dokladu a lze ho ručně změnit.
 5. Výpočty součtů odpovídají položkám a sazbám DPH.
-6. Fakturu lze smazat ze seznamu faktur i mimo stav `draft`.
+6. Fakturu lze smazat ze seznamu faktur; vystavenou jen pokud má poslední číslo v řadě.
 7. Uživatel může vyhledat odběratele podle IČO i názvu a jedním klikem předvyplnit pole odběratele.
 
 ### 3.10 Potvrzená rozhodnutí
@@ -1098,6 +1098,7 @@ Pravidla:
 9. DPH podklady zahrnují vydané i přijaté doklady; náhled přiznání ukazuje daň na výstupu, odpočet a výsledek (daň k úhradě / nadměrný odpočet, ř. 64/65).
 10. Doklad v cizí měně (CR-0064): u dokladu se volí měna (výchozí CZK). U cizí měny se částky rozpisu zadávají v měně dokladu a přepočtou se na Kč kurzem podle § 4 odst. 5 ZDPH, tedy kurzem devizového trhu ČNB platným ke dni DUZP. Kurz vyhlášený v pracovní den platí i pro následující víkend a svátky.
     - Tlačítko `Kurz ČNB` načte kurz k DUZP; po změně DUZP nebo měny se načte znovu. Kurz lze přepsat ručně (např. kurz uvedený tuzemským dodavatelem na dokladu).
+11. Interní číslo (CR-0065): každý přijatý doklad dostane při uložení vlastní evidenční číslo `PD` + rok zaevidování + čtyřmístné pořadí (např. `PD20260001`). Číslo se později nemění, je hlavním označením dokladu v seznamu i v editoru a dá se podle něj hledat. Číslo dokladu dodavatele se uvádí vedle něj (a dál jde do kontrolního hlášení).
     - Když kurz zůstane prázdný, použije se při uložení kurz ČNB k DUZP. Pro měny, které ČNB denně nevyhlašuje, je nutné zadat kurz ručně.
     - Do přiznání a kontrolního hlášení jdou vždy částky v Kč. Daň u plnění, kde ji přiznává příjemce (přenesení, EU), se počítá z přepočteného základu v Kč.
     - Seznam a souhrn dokladu ukazují i částku k úhradě v měně dokladu.

@@ -345,7 +345,7 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
   const onDeleteDocument = async () => {
     if (
       !(await confirm({
-        title: `Smazat doklad ${form.documentNumber}?`,
+        title: `Smazat doklad ${loadedDocument?.internalNumber ?? form.documentNumber}?`,
         description: 'Smažou se i nahrané přílohy. Tato akce je nevratná.',
         confirmLabel: 'Smazat',
         destructive: true,
@@ -370,11 +370,16 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
           Přijaté doklady
         </Link>
         <span aria-hidden="true">/</span>
-        <span className="text-foreground">{mode === 'create' ? 'Nový doklad' : form.documentNumber}</span>
+        <span className="text-foreground">{mode === 'create' ? 'Nový doklad' : (loadedDocument?.internalNumber ?? '')}</span>
       </nav>
       <h1 className="m-0 text-2xl font-bold tracking-tight">
-        {mode === 'create' ? 'Nový přijatý doklad' : `Doklad ${loadedDocument?.documentNumber ?? ''}`}
+        {mode === 'create' ? 'Nový přijatý doklad' : `Doklad ${loadedDocument?.internalNumber ?? ''}`}
       </h1>
+      <p className="-mt-4 mb-0 text-sm text-muted-foreground">
+        {mode === 'create'
+          ? 'Interní číslo dokladu (PD + rok + pořadí) se přidělí při uložení.'
+          : `Číslo dokladu dodavatele: ${loadedDocument?.documentNumber ?? ''}`}
+      </p>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">

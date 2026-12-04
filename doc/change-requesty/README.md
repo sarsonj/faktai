@@ -81,3 +81,4 @@
 | `CR-0062` | Zobrazení QR platby vystavené faktury v aplikaci | `Implementováno` | `Should` |
 | `CR-0063` | Náhled kontrolního hlášení včetně přijatých dokladů | `Implementováno` | `Should` |
 | `CR-0064` | Přijaté doklady v cizí měně s kurzem ČNB | `Implementováno` | `Should` |
+| `CR-0065` | Číslování dokladů bez děr a interní číslo přijatých dokladů | `Implementováno` | `Must` |

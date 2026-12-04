@@ -273,6 +273,8 @@ enum ReceivedVatRegime {
 model ReceivedDocument {
   id                  String                       @id @default(uuid())
   subjectId           String
+  /// Interní evidenční číslo přijatého dokladu: PD + rok zaevidování + pořadí (CR-0065).
+  internalNumber      String
   /// Evidenční číslo dokladu dodavatele (KH c_evid_dd).
   documentNumber      String
   supplierName        String
@@ -313,6 +315,7 @@ model ReceivedDocument {
   lines               ReceivedDocumentLine[]
   attachments         ReceivedDocumentAttachment[]
 
+  @@unique([subjectId, internalNumber])
   @@index([subjectId, taxableSupplyDate])
   @@index([subjectId, deductionDate])
 }

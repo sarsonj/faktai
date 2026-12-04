@@ -241,6 +241,8 @@ export type ReceivedDocumentAttachment = {
 
 export type ReceivedDocument = {
   id: string;
+  /** Interní evidenční číslo, např. PD20260001 (CR-0065). */
+  internalNumber: string;
   documentNumber: string;
   supplierName: string;
   supplierIco: string | null;

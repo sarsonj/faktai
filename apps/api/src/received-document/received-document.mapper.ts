@@ -15,6 +15,8 @@ export type ReceivedDocumentAttachmentView = {
 
 export type ReceivedDocumentView = {
   id: string;
+  /** Interní evidenční číslo (CR-0065), např. PD20260001. */
+  internalNumber: string;
   documentNumber: string;
   supplierName: string;
   supplierIco: string | null;
@@ -76,6 +78,7 @@ export function mapReceivedDocument(
 ): ReceivedDocumentView {
   return {
     id: row.id,
+    internalNumber: row.internalNumber,
     documentNumber: row.documentNumber,
     supplierName: row.supplierName,
     supplierIco: row.supplierIco,

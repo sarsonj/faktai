@@ -343,6 +343,7 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   id="variable-symbol"
                   inputMode="numeric"
                   disabled={readOnly}
+                  placeholder="Doplní se z čísla faktury při vystavení"
                   value={state.variableSymbol}
                   onChange={(event) => patch({ variableSymbol: event.target.value.replace(/\s+/g, '') })}
                 />
