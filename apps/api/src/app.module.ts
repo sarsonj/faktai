@@ -12,6 +12,7 @@ import { TaxReportsModule } from './tax-reports/tax-reports.module';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 import { RegistryModule } from './registry/registry.module';
 import { ReceivedDocumentModule } from './received-document/received-document.module';
+import { ExchangeRateModule } from './exchange-rate/exchange-rate.module';
 import { THROTTLER_OPTIONS } from './common/throttling';
 import { DatabaseBackupService } from './storage/database-backup.service';
 
@@ -26,6 +27,7 @@ import { DatabaseBackupService } from './storage/database-backup.service';
     RegistryModule,
     TaxReportsModule,
     ReceivedDocumentModule,
+    ExchangeRateModule,
   ],
   controllers: [AppController],
   providers: [

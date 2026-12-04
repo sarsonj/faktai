@@ -429,8 +429,11 @@ Pravidla:
 4. `POST /received-documents/:id/attachments` – multipart, pole `file`; PDF/PNG/JPEG/WEBP/HEIC, max. 15 MB; typ se určuje podle signatury souboru (ne z `Content-Type`), jinak `415`
 5. `GET /received-documents/:id/attachments/:attachmentId` – stažení (`Content-Disposition: inline`, `X-Content-Type-Options: nosniff`)
 6. `DELETE /received-documents/:id/attachments/:attachmentId`
+7. `GET /exchange-rates/cnb?currency=EUR&date=YYYY-MM-DD` (CR-0064) – kurz devizového trhu ČNB platný k danému dni: `{ currency, requestedDate, rateDate, amount, rate, ratePerUnit, source: "cnb" }`. Zdroj `denni_kurz.txt` (URL lze přepsat `CNB_RATES_URL`), minulé lístky se cachují v paměti; budoucí datum `400`, měna mimo lístek `400`, nedostupná ČNB `503`.
 
-Datový model: `ReceivedDocument` (enum `ReceivedVatRegime`, `taxableSupplyDate`, `deductionDate`, `totalWithoutVat`, `totalVat`, `totalPayable`), `ReceivedDocumentLine` (sazba, základ, DPH), `ReceivedDocumentAttachment` (metadata; soubor v `ATTACHMENTS_DIR` pod náhodným `storageKey`).
+Cizí měna (CR-0064): `POST|PATCH /received-documents` přijímá `currency` (ISO 4217, výchozí `CZK`) a `exchangeRate` (Kč za 1 jednotku, max. 6 desetinných míst). U cizí měny jsou `lines[].base|vat` v měně dokladu; bez `exchangeRate` server použije kurz ČNB k `taxableSupplyDate`. Přepočet: `base = round2(baseForeign × kurz)`, DPH u tuzemska `round2(vatForeign × kurz)` (jinak dopočet), u samovyměření vždy `round2(base × sazba)`. Odpověď navíc obsahuje `currency`, `exchangeRate`, `exchangeRateDate` (den lístku ČNB; `null` = ruční kurz), `totalPayableForeign` a u řádků `baseForeign`, `vatForeign`. Při úpravě se stejným kurzem a měnou zůstává `exchangeRateDate` zachováno.
+
+Datový model: `ReceivedDocument` (enum `ReceivedVatRegime`, `taxableSupplyDate`, `deductionDate`, `totalWithoutVat`, `totalVat`, `totalPayable`, `currency`, `exchangeRate`, `exchangeRateDate`, `totalPayableForeign`), `ReceivedDocumentLine` (sazba, základ, DPH v Kč; `baseForeign`, `vatForeign` v měně dokladu), `ReceivedDocumentAttachment` (metadata; soubor v `ATTACHMENTS_DIR` pod náhodným `storageKey`).
 Doména: `received-document/domain/received-calculation.ts` (výpočet, validace podle režimu), `tax/vat-id.ts` (VAT ID z EU).
 Úložiště: `storage/attachment-storage.service.ts`; `ATTACHMENTS_DIR` (výchozí `./storage/attachments`, v Docker image `/data/attachments`, v CapRoveru persistent directory `/data`).
 

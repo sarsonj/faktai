@@ -34,8 +34,21 @@ export type ReceivedDocumentView = {
   totalWithoutVat: string;
   totalVat: string;
   totalPayable: string;
+  /** Měna dokladu; částky výše jsou vždy v CZK (CR-0064). */
+  currency: string;
+  /** CZK za 1 jednotku měny dokladu; u CZK null. */
+  exchangeRate: string | null;
+  /** Den kurzovního lístku ČNB; null = kurz zadán ručně (nebo CZK). */
+  exchangeRateDate: string | null;
+  totalPayableForeign: string | null;
   note: string | null;
-  lines: Array<{ vatRate: number; base: string; vat: string }>;
+  lines: Array<{
+    vatRate: number;
+    base: string;
+    vat: string;
+    baseForeign: string | null;
+    vatForeign: string | null;
+  }>;
   attachments: ReceivedDocumentAttachmentView[];
   createdAt: string;
   updatedAt: string;
@@ -82,6 +95,10 @@ export function mapReceivedDocument(
     totalWithoutVat: row.totalWithoutVat.toFixed(2),
     totalVat: row.totalVat.toFixed(2),
     totalPayable: row.totalPayable.toFixed(2),
+    currency: row.currency,
+    exchangeRate: row.exchangeRate?.toString() ?? null,
+    exchangeRateDate: iso(row.exchangeRateDate),
+    totalPayableForeign: row.totalPayableForeign?.toFixed(2) ?? null,
     note: row.note,
     lines: [...row.lines]
       .sort((a, b) => a.position - b.position)
@@ -89,6 +106,8 @@ export function mapReceivedDocument(
         vatRate: line.vatRate,
         base: line.base.toFixed(2),
         vat: line.vat.toFixed(2),
+        baseForeign: line.baseForeign?.toFixed(2) ?? null,
+        vatForeign: line.vatForeign?.toFixed(2) ?? null,
       })),
     attachments: [...row.attachments]
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())

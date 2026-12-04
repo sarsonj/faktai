@@ -1,12 +1,13 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FileText, Loader2, Paperclip, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { FileText, Landmark, Loader2, Paperclip, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createReceivedDocument,
   deleteReceivedAttachment,
   deleteReceivedDocument,
+  getCnbExchangeRate,
   getReceivedDocument,
   openReceivedAttachment,
   updateReceivedDocument,
@@ -14,8 +15,8 @@ import {
 } from '../received-documents-api';
 import { searchRegistryCompanies } from '../registry-api';
 import { getSubject } from '../subject-api';
-import { todayDateInputValue } from '../date-utils';
-import { formatMoney } from '../lib/format';
+import { formatDateCz, todayDateInputValue } from '../date-utils';
+import { formatCurrency, formatMoney } from '../lib/format';
 import { normalizeDecimalInput, roundMoney } from '../features/invoice-editor/editor-state';
 import { RECEIVED_VAT_REGIME_LABELS, REVERSE_CHARGE_CODES, isSelfAssessedRegime } from '../vat-regime';
 import { useConfirm } from '../components/app/confirm-context';
@@ -55,7 +56,15 @@ type FormState = {
   reverseChargeCode: string;
   note: string;
   lines: LineState[];
+  /** Měna dokladu; u cizí měny jsou částky řádků v této měně (CR-0064). */
+  currency: string;
+  /** CZK za 1 jednotku měny dokladu; prázdné = kurz ČNB k DUZP při uložení. */
+  exchangeRate: string;
+  /** Původ kurzu pro zobrazení (např. „ČNB 2. 12. 2026“). */
+  exchangeRateSource: string;
 };
+
+const CURRENCIES = ['CZK', 'EUR', 'USD', 'GBP', 'CHF', 'PLN', 'HUF', 'SEK', 'NOK', 'DKK', 'JPY', 'CAD', 'AUD', 'CNY'];
 
 const ACCEPTED_FILES = 'application/pdf,image/png,image/jpeg,image/webp,image/heic';
 const REGIMES = Object.entries(RECEIVED_VAT_REGIME_LABELS) as Array<[ReceivedVatRegime, { label: string }]>;
@@ -80,6 +89,9 @@ function emptyForm(isVatPayer: boolean): FormState {
     reverseChargeCode: '',
     note: '',
     lines: [{ vatRate: 21, base: '', vat: '' }],
+    currency: 'CZK',
+    exchangeRate: '',
+    exchangeRateSource: '',
   };
 }
 
@@ -102,7 +114,14 @@ function fromDocument(doc: ReceivedDocument): FormState {
     vatRegime: doc.vatRegime,
     reverseChargeCode: doc.reverseChargeCode ?? '',
     note: doc.note ?? '',
-    lines: doc.lines.map((line) => ({ vatRate: line.vatRate, base: line.base, vat: line.vat })),
+    lines: doc.lines.map((line) =>
+      doc.currency !== 'CZK'
+        ? { vatRate: line.vatRate, base: line.baseForeign ?? '', vat: line.vatForeign ?? '' }
+        : { vatRate: line.vatRate, base: line.base, vat: line.vat },
+    ),
+    currency: doc.currency,
+    exchangeRate: doc.exchangeRate ? doc.exchangeRate.replace('.', ',') : '',
+    exchangeRateSource: doc.exchangeRateDate ? `ČNB ${formatDateCz(doc.exchangeRateDate)}` : doc.exchangeRate ? 'zadán ručně' : '',
   };
 }
 
@@ -126,6 +145,8 @@ function toPayload(form: FormState): ReceivedDocumentInput {
     vatRegime: form.vatRegime,
     reverseChargeCode: form.vatRegime === 'domestic_reverse_charge' ? optional(form.reverseChargeCode) : undefined,
     note: optional(form.note),
+    currency: form.currency,
+    exchangeRate: form.currency !== 'CZK' && form.exchangeRate.trim() ? normalizeDecimalInput(form.exchangeRate) : undefined,
     lines: form.lines.map((line) => ({
       vatRate: line.vatRate,
       base: normalizeDecimalInput(line.base || '0'),
@@ -143,6 +164,16 @@ function parseAmount(value: string): number {
 function lineVat(line: LineState, selfAssessed: boolean): number {
   const computed = roundMoney((roundMoney(parseAmount(line.base)) * line.vatRate) / 100);
   return !selfAssessed && line.vat.trim() !== '' ? roundMoney(parseAmount(line.vat)) : computed;
+}
+
+/** Řádek přepočtený na CZK – stejná pravidla jako API (CR-0064). */
+function lineInCzk(line: LineState, selfAssessed: boolean, rate: number): { base: number; vat: number } {
+  const base = roundMoney(roundMoney(parseAmount(line.base)) * rate);
+  const vat =
+    !selfAssessed && line.vat.trim() !== ''
+      ? roundMoney(roundMoney(parseAmount(line.vat)) * rate)
+      : roundMoney((base * line.vatRate) / 100);
+  return { base, vat };
 }
 
 function formatSize(bytes: number): string {
@@ -171,6 +202,7 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadingRate, setLoadingRate] = useState(false);
 
   // Formulář se inicializuje až z načtených dat (subjekt / doklad).
   const loadedDocument = documentQuery.data;
@@ -203,9 +235,32 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
     );
 
   const selfAssessed = isSelfAssessedRegime(form.vatRegime);
+  const foreign = form.currency !== 'CZK';
+  const rate = parseAmount(form.exchangeRate);
   const totalBase = roundMoney(form.lines.reduce((sum, line) => sum + roundMoney(parseAmount(line.base)), 0));
   const totalVat = roundMoney(form.lines.reduce((sum, line) => sum + lineVat(line, selfAssessed), 0));
   const totalPayable = roundMoney(totalBase + (selfAssessed ? 0 : totalVat));
+  const czkLines = foreign && rate > 0 ? form.lines.map((line) => lineInCzk(line, selfAssessed, rate)) : null;
+  const czkBase = czkLines ? roundMoney(czkLines.reduce((sum, line) => sum + line.base, 0)) : totalBase;
+  const czkVat = czkLines ? roundMoney(czkLines.reduce((sum, line) => sum + line.vat, 0)) : totalVat;
+  const czkPayable = roundMoney(czkBase + (selfAssessed ? 0 : czkVat));
+  const inDocCurrency = (value: number) => formatCurrency(value, form.currency);
+
+  const loadCnbRate = async (currency: string, date: string) => {
+    if (currency === 'CZK' || !date) return;
+    setLoadingRate(true);
+    try {
+      const result = await getCnbExchangeRate(currency, date);
+      patch({
+        exchangeRate: result.ratePerUnit.replace('.', ','),
+        exchangeRateSource: `ČNB ${formatDateCz(result.rateDate)}`,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Kurz ČNB se nepodařilo načíst.');
+    } finally {
+      setLoadingRate(false);
+    }
+  };
   const attachments: ReceivedDocumentAttachment[] = loadedDocument?.attachments ?? [];
 
   const applyCompany = (item: RegistryCompanyResult) =>
@@ -402,12 +457,68 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                   id="supply-date"
                   type="date"
                   value={form.taxableSupplyDate}
-                  onChange={(e) => patch({ taxableSupplyDate: e.target.value })}
+                  onChange={(e) => {
+                    patch({ taxableSupplyDate: e.target.value });
+                    // Kurz ČNB platí ke dni DUZP – po změně data ho načíst znovu (ruční kurz zůstává).
+                    if (foreign && form.exchangeRateSource !== 'zadán ručně' && e.target.value) {
+                      void loadCnbRate(form.currency, e.target.value);
+                    }
+                  }}
                 />
               </Field>
               <Field id="due-date" label="Splatnost">
                 <Input id="due-date" type="date" value={form.dueDate} onChange={(e) => patch({ dueDate: e.target.value })} />
               </Field>
+              <Field id="currency" label="Měna">
+                <Select
+                  value={form.currency}
+                  onValueChange={(value) => {
+                    patch({ currency: value, exchangeRate: '', exchangeRateSource: '' });
+                    void loadCnbRate(value, form.taxableSupplyDate);
+                  }}
+                >
+                  <SelectTrigger id="currency" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(CURRENCIES.includes(form.currency) ? CURRENCIES : [...CURRENCIES, form.currency]).map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {foreign && (
+                <Field
+                  id="exchange-rate"
+                  label={`Kurz (Kč za 1 ${form.currency})`}
+                  hint={
+                    form.exchangeRateSource
+                      ? `Kurz ${form.exchangeRateSource}. Podle § 4 odst. 5 ZDPH platí kurz ke dni DUZP.`
+                      : 'Prázdné = při uložení se použije kurz ČNB platný ke dni DUZP (§ 4 odst. 5 ZDPH).'
+                  }
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      id="exchange-rate"
+                      inputMode="decimal"
+                      placeholder="kurz ČNB k DUZP"
+                      value={form.exchangeRate}
+                      onChange={(e) => patch({ exchangeRate: e.target.value, exchangeRateSource: 'zadán ručně' })}
+                      className="text-right tabular-nums"
+                    />
+                    <Button
+                      variant="outline"
+                      disabled={loadingRate || !form.taxableSupplyDate}
+                      onClick={() => void loadCnbRate(form.currency, form.taxableSupplyDate)}
+                    >
+                      {loadingRate ? <Loader2 className="animate-spin" /> : <Landmark />}
+                      Kurz ČNB
+                    </Button>
+                  </div>
+                </Field>
+              )}
               {form.vatRegime === 'domestic_standard' && (
                 <Field
                   id="deduction-date"
@@ -470,8 +581,11 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
 
               <div className="hidden grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)_36px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
                 <span>Sazba</span>
-                <span className="text-right">Základ daně</span>
-                <span className="text-right">{selfAssessed ? 'DPH (dopočteno)' : 'DPH z dokladu'}</span>
+                <span className="text-right">Základ daně{foreign ? ` (${form.currency})` : ''}</span>
+                <span className="text-right">
+                  {selfAssessed ? 'DPH (dopočteno)' : 'DPH z dokladu'}
+                  {foreign ? ` (${form.currency})` : ''}
+                </span>
                 <span />
               </div>
               {form.lines.map((line, index) => (
@@ -630,20 +744,39 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
             <CardTitle>Souhrn</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {foreign && (
+              <dl className="m-0 flex flex-col gap-2 border-b pb-3 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Základ ({form.currency})</dt>
+                  <dd className="m-0 tabular-nums">{inDocCurrency(totalBase)}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">K úhradě ({form.currency})</dt>
+                  <dd className="m-0 tabular-nums">{inDocCurrency(totalPayable)}</dd>
+                </div>
+                <p className="m-0 text-xs text-muted-foreground">
+                  {rate > 0
+                    ? `Přepočteno kurzem ${form.exchangeRate} Kč/${form.currency}${form.exchangeRateSource ? ` (${form.exchangeRateSource})` : ''}.`
+                    : 'Částky v Kč se dopočítají kurzem ČNB k DUZP při uložení.'}
+                </p>
+              </dl>
+            )}
             <dl className="m-0 flex flex-col gap-2 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">Základ daně</dt>
-                <dd className="m-0 tabular-nums">{formatMoney(totalBase)}</dd>
+                <dd className="m-0 tabular-nums">{foreign && !czkLines ? '–' : formatMoney(czkBase)}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">
                   {form.vatRegime === 'no_deduction' ? 'DPH (bez odpočtu)' : selfAssessed ? 'DPH přiznaná i odečtená' : 'DPH k odpočtu'}
                 </dt>
-                <dd className="m-0 tabular-nums">{formatMoney(totalVat)}</dd>
+                <dd className="m-0 tabular-nums">{foreign && !czkLines ? '–' : formatMoney(czkVat)}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-4 border-t pt-3">
                 <dt className="font-semibold">K úhradě dodavateli</dt>
-                <dd className="m-0 text-lg font-bold whitespace-nowrap tabular-nums">{formatMoney(totalPayable)}</dd>
+                <dd className="m-0 text-lg font-bold whitespace-nowrap tabular-nums">
+                  {foreign && !czkLines ? '–' : formatMoney(czkPayable)}
+                </dd>
               </div>
             </dl>
             {error && (

@@ -140,6 +140,31 @@ export class UpsertReceivedDocumentDto {
   @IsDateString({}, { message: 'Datum úhrady musí být platné datum.' })
   paidAt?: string;
 
+  /**
+   * Měna dokladu (ISO 4217), výchozí CZK. U cizí měny jsou `lines[].base` a `lines[].vat`
+   * v této měně a přepočtou se na CZK (CR-0064).
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() !== ''
+      ? value.trim().toUpperCase()
+      : undefined,
+  )
+  @IsOptional()
+  @Matches(/^[A-Z]{3}$/, { message: 'Měna musí být třípísmenný kód ISO 4217.' })
+  currency?: string;
+
+  /**
+   * Kurz: CZK za 1 jednotku měny dokladu. Když chybí, použije se kurz ČNB
+   * platný ke dni DUZP (§ 4 odst. 5 ZDPH).
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString({ message: 'Kurz musí být text.' })
+  @Matches(/^\d+(\.\d{1,6})?$/, {
+    message: 'Kurz musí být kladné číslo s nejvýše 6 desetinnými místy.',
+  })
+  exchangeRate?: string;
+
   @IsEnum(ReceivedVatRegime, { message: 'Režim DPH není platný.' })
   vatRegime!: ReceivedVatRegime;
 

@@ -15,6 +15,8 @@ import {
   MAX_ATTACHMENT_BYTES,
 } from '../storage/attachment-storage.service';
 import { normalizeVatId } from '../tax/vat-id';
+import { ExchangeRateService } from '../exchange-rate/exchange-rate.service';
+import Decimal from 'decimal.js';
 import {
   computeReceivedDocument,
   validateReceivedDocument,
@@ -56,6 +58,12 @@ export function detectContentType(content: Buffer): string | null {
   return null;
 }
 
+type PreviousRate = {
+  currency: string;
+  exchangeRate: Prisma.Decimal | null;
+  exchangeRateDate: Date | null;
+};
+
 function dateOnly(value?: string): Date | null {
   return value ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : null;
 }
@@ -65,6 +73,7 @@ export class ReceivedDocumentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: AttachmentStorageService,
+    private readonly exchangeRates: ExchangeRateService,
   ) {}
 
   private async subjectOf(userId: string): Promise<Subject> {
@@ -82,11 +91,54 @@ export class ReceivedDocumentService {
     return row;
   }
 
+  /** Kurz pro cizí měnu: zadaný, jinak kurz ČNB platný ke dni DUZP (§ 4 odst. 5 ZDPH). */
+  private async resolveExchangeRate(
+    currency: string,
+    exchangeRate: string | undefined,
+    taxableSupplyDate: string,
+    previous?: PreviousRate,
+  ): Promise<{ rate: Decimal | null; rateDate: Date | null }> {
+    if (currency === 'CZK') {
+      return { rate: null, rateDate: null };
+    }
+    if (exchangeRate) {
+      const rate = new Decimal(exchangeRate);
+      // Beze změny kurzu zůstává informace, že jde o kurz ČNB.
+      const unchanged =
+        previous?.currency === currency &&
+        previous.exchangeRate !== null &&
+        rate.eq(previous.exchangeRate.toString());
+      return {
+        rate,
+        rateDate: unchanged ? previous.exchangeRateDate : null,
+      };
+    }
+    const cnb = await this.exchangeRates.getCnbRate(
+      currency,
+      taxableSupplyDate,
+    );
+    return {
+      rate: new Decimal(cnb.ratePerUnit),
+      rateDate: dateOnly(cnb.rateDate),
+    };
+  }
+
   /** DTO → data pro DB, včetně výpočtu a validace. */
-  private toData(dto: UpsertReceivedDocumentDto, subject: Subject) {
+  private async toData(
+    dto: UpsertReceivedDocumentDto,
+    subject: Subject,
+    previous?: PreviousRate,
+  ) {
     const taxableSupplyDate = dateOnly(dto.taxableSupplyDate)!;
     const deductionDate = dateOnly(dto.deductionDate) ?? taxableSupplyDate;
-    const computed = computeReceivedDocument(dto.lines, dto.vatRegime);
+    const currency = dto.currency ?? 'CZK';
+    const { rate, rateDate } = await this.resolveExchangeRate(
+      currency,
+      dto.exchangeRate,
+      dto.taxableSupplyDate,
+      previous,
+    );
+    const computed = computeReceivedDocument(dto.lines, dto.vatRegime, rate);
     const supplierVatId = dto.supplierVatId
       ? normalizeVatId(dto.supplierVatId)
       : null;
@@ -128,6 +180,10 @@ export class ReceivedDocumentService {
         totalWithoutVat: computed.totalWithoutVat,
         totalVat: computed.totalVat,
         totalPayable: computed.totalPayable,
+        currency,
+        exchangeRate: rate?.toString() ?? null,
+        exchangeRateDate: rateDate,
+        totalPayableForeign: computed.totalPayableForeign,
         note: dto.note ?? null,
       },
       lines: computed.lines,
@@ -205,7 +261,7 @@ export class ReceivedDocumentService {
     dto: UpsertReceivedDocumentDto,
   ): Promise<ReceivedDocumentView> {
     const subject = await this.subjectOf(userId);
-    const data = this.toData(dto, subject);
+    const data = await this.toData(dto, subject);
     const created = await this.prisma.receivedDocument.create({
       data: {
         ...data.document,
@@ -223,8 +279,8 @@ export class ReceivedDocumentService {
     dto: UpsertReceivedDocumentDto,
   ): Promise<ReceivedDocumentView> {
     const subject = await this.subjectOf(userId);
-    await this.findOwned(subject.id, id);
-    const data = this.toData(dto, subject);
+    const existing = await this.findOwned(subject.id, id);
+    const data = await this.toData(dto, subject, existing);
     const updated = await this.prisma.receivedDocument.update({
       where: { id },
       data: { ...data.document, lines: { deleteMany: {}, create: data.lines } },

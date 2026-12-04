@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import Decimal from 'decimal.js';
 import {
   computeReceivedDocument,
   validateReceivedDocument,
@@ -119,5 +120,65 @@ describe('parseForeignEuVatId', () => {
     });
     expect(parseForeignEuVatId('CZ24755851')).toBeNull();
     expect(parseForeignEuVatId('US123456')).toBeNull();
+  });
+});
+
+describe('computeReceivedDocument in foreign currency (CR-0064)', () => {
+  it('converts an EU service at the ČNB rate and self-assesses VAT from the CZK base', () => {
+    const result = computeReceivedDocument(
+      [{ vatRate: 21, base: '180' }],
+      'eu_service',
+      new Decimal('24.335'),
+    );
+    expect(result.lines[0]).toEqual({
+      position: 1,
+      vatRate: 21,
+      base: '4380.30',
+      vat: '919.86',
+      baseForeign: '180.00',
+      vatForeign: '37.80',
+    });
+    expect(result.totalWithoutVat).toBe('4380.30');
+    expect(result.totalVat).toBe('919.86');
+    expect(result.totalPayable).toBe('4380.30');
+    expect(result.totalPayableForeign).toBe('180.00');
+  });
+
+  it('converts VAT stated by a domestic supplier in foreign currency', () => {
+    const result = computeReceivedDocument(
+      [{ vatRate: 21, base: '100', vat: '21' }],
+      'domestic_standard',
+      new Decimal('25'),
+    );
+    expect(result.lines[0]).toMatchObject({
+      base: '2500.00',
+      vat: '525.00',
+      baseForeign: '100.00',
+      vatForeign: '21.00',
+    });
+    expect(result.totalPayable).toBe('3025.00');
+    expect(result.totalPayableForeign).toBe('121.00');
+  });
+
+  it('keeps CZK documents without foreign amounts', () => {
+    const result = computeReceivedDocument(
+      [{ vatRate: 21, base: '100' }],
+      'domestic_standard',
+    );
+    expect(result.lines[0]).toMatchObject({
+      baseForeign: null,
+      vatForeign: null,
+    });
+    expect(result.totalPayableForeign).toBeNull();
+  });
+
+  it('rejects a non-positive rate', () => {
+    expect(() =>
+      computeReceivedDocument(
+        [{ vatRate: 21, base: '100' }],
+        'eu_service',
+        new Decimal(0),
+      ),
+    ).toThrow(BadRequestException);
   });
 });

@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Inbox, MoreHorizontal, Paperclip, Pencil, Pl
 import { toast } from 'sonner';
 import { deleteReceivedDocument, listReceivedDocuments } from '../received-documents-api';
 import { formatDateCz } from '../date-utils';
-import { formatMoney } from '../lib/format';
+import { formatCurrency, formatMoney } from '../lib/format';
 import { RECEIVED_VAT_REGIME_LABELS } from '../vat-regime';
 import { useConfirm } from '../components/app/confirm-context';
 import { PageHeader } from '../components/app/PageHeader';
@@ -193,6 +193,9 @@ export function ReceivedDocumentsPage() {
                   <TableCell className="align-top text-muted-foreground">{formatDateCz(item.taxableSupplyDate)}</TableCell>
                   <TableCell className="text-right align-top tabular-nums">
                     <div className="font-semibold">{formatMoney(item.totalPayable)}</div>
+                    {item.currency !== 'CZK' && item.totalPayableForeign && (
+                      <div className="text-xs text-muted-foreground">{formatCurrency(item.totalPayableForeign, item.currency)}</div>
+                    )}
                     {Number(item.totalVat) > 0 && (
                       <div className="mt-0.5 text-xs text-muted-foreground">DPH {formatMoney(item.totalVat)}</div>
                     )}

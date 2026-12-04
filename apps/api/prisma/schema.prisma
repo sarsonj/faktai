@@ -116,15 +116,15 @@ model Subject {
 }
 
 model Invoice {
-  id                  String        @id @default(uuid())
+  id                  String              @id @default(uuid())
   subjectId           String
-  status              InvoiceStatus @default(draft)
+  status              InvoiceStatus       @default(draft)
   invoiceNumber       String?
   variableSymbol      String
   issueDate           DateTime
   taxableSupplyDate   DateTime
   dueDate             DateTime
-  paymentMethod       PaymentMethod @default(bank_transfer)
+  paymentMethod       PaymentMethod       @default(bank_transfer)
   taxClassification   TaxClassification?
   reverseChargeCode   String?
   customerName        String
@@ -133,18 +133,18 @@ model Invoice {
   customerStreet      String
   customerCity        String
   customerPostalCode  String
-  customerCountryCode String        @default("CZ")
+  customerCountryCode String              @default("CZ")
   supplierSnapshot    Json?
   note                String?
   totalWithoutVat     Decimal
   totalVat            Decimal
   totalWithVat        Decimal
-  pdfVersion          Int           @default(0)
+  pdfVersion          Int                 @default(0)
   pdfPayloadHash      String?
   paidAt              DateTime?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-  subject             Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  subject             Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   items               InvoiceItem[]
   pdfExports          PdfExportMetadata[]
   taxReportEntries    TaxReportRunEntry[]
@@ -157,7 +157,7 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id                  String   @id @default(uuid())
+  id                  String  @id @default(uuid())
   invoiceId           String
   position            Int
   description         String
@@ -168,17 +168,17 @@ model InvoiceItem {
   lineTotalWithoutVat Decimal
   lineVatAmount       Decimal
   lineTotalWithVat    Decimal
-  invoice             Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice             Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId, position])
 }
 
 model InvoiceNumberSequence {
-  id           String   @id @default(uuid())
+  id           String  @id @default(uuid())
   subjectId    String
   periodYear   Int
-  currentValue Int      @default(0)
-  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  currentValue Int     @default(0)
+  subject      Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
   @@unique([subjectId, periodYear])
 }
@@ -197,7 +197,7 @@ model PdfExportMetadata {
 }
 
 model TaxReportRun {
-  id                String          @id @default(uuid())
+  id                String              @id @default(uuid())
   subjectId         String
   reportType        TaxReportType
   periodType        TaxPeriodType
@@ -206,21 +206,21 @@ model TaxReportRun {
   runVersion        Int
   datasetHash       String
   generatedByUserId String
-  generatedAt       DateTime        @default(now())
-  subject           Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  generatedByUser   User            @relation(fields: [generatedByUserId], references: [id], onDelete: Cascade)
+  generatedAt       DateTime            @default(now())
+  subject           Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  generatedByUser   User                @relation(fields: [generatedByUserId], references: [id], onDelete: Cascade)
   entries           TaxReportRunEntry[]
 
   @@index([subjectId, reportType, periodType, periodYear, periodValue, generatedAt(sort: Desc)])
 }
 
 model TaxReportRunEntry {
-  id                     String      @id @default(uuid())
-  runId                  String
-  invoiceId              String
+  id                       String       @id @default(uuid())
+  runId                    String
+  invoiceId                String
   invoiceUpdatedAtSnapshot DateTime
-  run                    TaxReportRun @relation(fields: [runId], references: [id], onDelete: Cascade)
-  invoice                Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  run                      TaxReportRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  invoice                  Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([runId, invoiceId])
 }
@@ -271,7 +271,7 @@ enum ReceivedVatRegime {
 
 /// Přijatý doklad (faktura od dodavatele) – CR-0060.
 model ReceivedDocument {
-  id                  String            @id @default(uuid())
+  id                  String                       @id @default(uuid())
   subjectId           String
   /// Evidenční číslo dokladu dodavatele (KH c_evid_dd).
   documentNumber      String
@@ -282,7 +282,7 @@ model ReceivedDocument {
   supplierStreet      String?
   supplierCity        String?
   supplierPostalCode  String?
-  supplierCountryCode String            @default("CZ")
+  supplierCountryCode String                       @default("CZ")
   description         String?
   issueDate           DateTime?
   /// DUZP / datum povinnosti přiznat daň.
@@ -298,10 +298,18 @@ model ReceivedDocument {
   totalVat            Decimal
   /// Částka k úhradě dodavateli.
   totalPayable        Decimal
+  /// Měna dokladu (ISO 4217). Částky výše jsou vždy v CZK (CR-0064).
+  currency            String                       @default("CZK")
+  /// Kurz: CZK za 1 jednotku měny dokladu (§ 4 odst. 5 ZDPH); u CZK null.
+  exchangeRate        Decimal?
+  /// Den kurzovního lístku ČNB, ze kterého kurz pochází; null = zadán ručně / CZK.
+  exchangeRateDate    DateTime?
+  /// Částka k úhradě v měně dokladu; u CZK null.
+  totalPayableForeign Decimal?
   note                String?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
-  subject             Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+  subject             Subject                      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   lines               ReceivedDocumentLine[]
   attachments         ReceivedDocumentAttachment[]
 
@@ -311,13 +319,16 @@ model ReceivedDocument {
 
 /// Rozpis DPH přijatého dokladu po sazbách.
 model ReceivedDocumentLine {
-  id         String           @id @default(uuid())
-  documentId String
-  position   Int
-  vatRate    Int
-  base       Decimal
-  vat        Decimal
-  document   ReceivedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  id          String           @id @default(uuid())
+  documentId  String
+  position    Int
+  vatRate     Int
+  base        Decimal
+  vat         Decimal
+  /// Základ a DPH v měně dokladu (jen u cizí měny).
+  baseForeign Decimal?
+  vatForeign  Decimal?
+  document    ReceivedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@index([documentId, position])
 }

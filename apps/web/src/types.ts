@@ -221,7 +221,15 @@ export type ReceivedVatRegime =
   | 'eu_service'
   | 'no_deduction';
 
-export type ReceivedDocumentLine = { vatRate: number; base: string; vat: string };
+export type ReceivedDocumentLine = {
+  vatRate: number;
+  /** Částky v CZK. */
+  base: string;
+  vat: string;
+  /** Částky v měně dokladu (jen u cizí měny, CR-0064). */
+  baseForeign: string | null;
+  vatForeign: string | null;
+};
 
 export type ReceivedDocumentAttachment = {
   id: string;
@@ -252,6 +260,10 @@ export type ReceivedDocument = {
   totalWithoutVat: string;
   totalVat: string;
   totalPayable: string;
+  currency: string;
+  exchangeRate: string | null;
+  exchangeRateDate: string | null;
+  totalPayableForeign: string | null;
   note: string | null;
   lines: ReceivedDocumentLine[];
   attachments: ReceivedDocumentAttachment[];
@@ -276,6 +288,10 @@ export type ReceivedDocumentInput = {
   paidAt?: string;
   vatRegime: ReceivedVatRegime;
   reverseChargeCode?: string;
+  /** Měna dokladu; u cizí měny jsou částky řádků v této měně. */
+  currency?: string;
+  /** CZK za 1 jednotku; prázdné = kurz ČNB k DUZP. */
+  exchangeRate?: string;
   note?: string;
   lines: Array<{ vatRate: number; base: string; vat?: string }>;
 };

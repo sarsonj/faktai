@@ -1096,6 +1096,11 @@ Pravidla:
 7. Odpočet se uplatňuje v plné výši; krácený a poměrný odpočet (§ 75, § 76) aplikace nepodporuje.
 8. Přílohy: PDF, PNG, JPEG, WEBP, HEIC do 15 MB; typ se ověřuje podle obsahu souboru. V novém dokladu se vybrané soubory nahrají po uložení. Přílohu lze otevřít a smazat; se smazáním dokladu se smažou i přílohy.
 9. DPH podklady zahrnují vydané i přijaté doklady; náhled přiznání ukazuje daň na výstupu, odpočet a výsledek (daň k úhradě / nadměrný odpočet, ř. 64/65).
+10. Doklad v cizí měně (CR-0064): u dokladu se volí měna (výchozí CZK). U cizí měny se částky rozpisu zadávají v měně dokladu a přepočtou se na Kč kurzem podle § 4 odst. 5 ZDPH, tedy kurzem devizového trhu ČNB platným ke dni DUZP. Kurz vyhlášený v pracovní den platí i pro následující víkend a svátky.
+    - Tlačítko `Kurz ČNB` načte kurz k DUZP; po změně DUZP nebo měny se načte znovu. Kurz lze přepsat ručně (např. kurz uvedený tuzemským dodavatelem na dokladu).
+    - Když kurz zůstane prázdný, použije se při uložení kurz ČNB k DUZP. Pro měny, které ČNB denně nevyhlašuje, je nutné zadat kurz ručně.
+    - Do přiznání a kontrolního hlášení jdou vždy částky v Kč. Daň u plnění, kde ji přiznává příjemce (přenesení, EU), se počítá z přepočteného základu v Kč.
+    - Seznam a souhrn dokladu ukazují i částku k úhradě v měně dokladu.
 
 ## 8. Řízení změn (Change Request)
 

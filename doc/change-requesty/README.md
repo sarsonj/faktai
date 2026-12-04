@@ -80,3 +80,4 @@
 | `CR-0061` | Jedna aplikace a SQLite místo PostgreSQL | `Implementováno` | `Should` |
 | `CR-0062` | Zobrazení QR platby vystavené faktury v aplikaci | `Implementováno` | `Should` |
 | `CR-0063` | Náhled kontrolního hlášení včetně přijatých dokladů | `Implementováno` | `Should` |
+| `CR-0064` | Přijaté doklady v cizí měně s kurzem ČNB | `Implementováno` | `Should` |

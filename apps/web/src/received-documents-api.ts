@@ -75,3 +75,20 @@ export async function openReceivedAttachment(id: string, attachment: ReceivedDoc
 export function deleteReceivedAttachment(id: string, attachmentId: string) {
   return apiRequest<void>(`/received-documents/${id}/attachments/${attachmentId}`, { method: 'DELETE' });
 }
+
+export type CnbExchangeRate = {
+  currency: string;
+  requestedDate: string;
+  /** Den lístku ČNB (u víkendu a svátku poslední pracovní den). */
+  rateDate: string;
+  amount: number;
+  rate: string;
+  ratePerUnit: string;
+  source: 'cnb';
+};
+
+/** Kurz ČNB platný k danému dni (CR-0064). */
+export function getCnbExchangeRate(currency: string, date: string) {
+  const search = new URLSearchParams({ currency, date });
+  return apiRequest<CnbExchangeRate>(`/exchange-rates/cnb?${search.toString()}`);
+}
