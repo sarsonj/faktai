@@ -124,15 +124,12 @@ export function SettingsApiKeyPage() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Stav</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
+      <Card className="gap-0 py-0">
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
           {!status ? (
             <p className="m-0 text-sm text-muted-foreground">Načítám…</p>
           ) : status.exists ? (
-            <dl className="m-0 grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
+            <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3 text-sm">
               <div>
                 <dt className="text-muted-foreground">Klíč</dt>
                 <dd className="m-0 mt-1 font-mono">{status.prefix}…</dd>
@@ -153,37 +150,35 @@ export function SettingsApiKeyPage() {
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy || !status} onClick={() => void onGenerate()}>
-              <RefreshCw />
-              {status?.exists ? 'Vygenerovat nový klíč' : 'Vygenerovat klíč'}
-            </Button>
             {status?.exists && (
               <Button variant="outline" disabled={busy} onClick={() => void onRevoke()} className="text-destructive">
                 <Trash2 />
                 Zrušit klíč
               </Button>
             )}
+            <Button disabled={busy || !status} onClick={() => void onGenerate()}>
+              <RefreshCw />
+              {status?.exists ? 'Vygenerovat nový klíč' : 'Vygenerovat klíč'}
+            </Button>
           </div>
         </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Použití</CardTitle>
-          <CardDescription>
-            Klíč posílejte v hlavičce <code className="font-mono">Authorization: Bearer fai_…</code>. Při vytváření
-            dokladů můžete poslat hlavičku <code className="font-mono">Idempotency-Key</code>, aby opakovaný požadavek
-            nevytvořil duplicitní fakturu.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 border-t px-6 py-5">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="m-0 text-base font-semibold">Použití</h2>
+            <p className="m-0 text-sm text-muted-foreground">
+              Klíč posílejte v hlavičce <code className="font-mono">Authorization: Bearer fai_…</code>. Při vytváření
+              dokladů můžete poslat hlavičku <code className="font-mono">Idempotency-Key</code>, aby opakovaný požadavek
+              nevytvořil duplicitní fakturu.
+            </p>
+          </div>
           <pre className="m-0 overflow-x-auto rounded-md bg-muted px-4 py-3 font-mono text-sm">
             {`curl -H "Authorization: Bearer $FAKTAI_API_KEY" \\\n  ${API_URL}/invoices`}
           </pre>
           <a href={DOCS_URL} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary">
             Dokumentace API (OpenAPI)
           </a>
-        </CardContent>
+        </div>
       </Card>
     </div>
   );

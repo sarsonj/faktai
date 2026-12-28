@@ -26,7 +26,7 @@ import {
   markInvoiceUnpaid,
   refreshSupplierSnapshot,
 } from '../invoice-api';
-import { formatDateCz, toLocalDateInputValue } from '../date-utils';
+import { daysFromToday, formatDateCz, relativeDaysCz, toLocalDateInputValue } from '../date-utils';
 import { formatMoney } from '../lib/format';
 import { REVERSE_CHARGE_CODES, TAX_CLASSIFICATION_LABELS } from '../vat-regime';
 import { useConfirm } from '../components/app/confirm-context';
@@ -256,12 +256,23 @@ export function InvoiceDetailPage() {
             <StatusBadge status={invoice.status} />
           </div>
           <p className="m-0 text-muted-foreground">
-            {invoice.customerName} · splatnost {formatDateCz(invoice.dueDate)}
-            {isPaid && invoice.paidAt && ` · uhrazeno ${formatDateCz(invoice.paidAt)}`}
+            <span className="font-semibold text-foreground tabular-nums">{formatMoney(invoice.totalWithVat)}</span>
+            {' · '}
+            {isPaid && invoice.paidAt ? (
+              `uhrazeno ${formatDateCz(invoice.paidAt)}`
+            ) : invoice.status === 'overdue' ? (
+              <span className="font-medium text-destructive">
+                po splatnosti od {formatDateCz(invoice.dueDate)}
+              </span>
+            ) : isDraft ? (
+              `splatnost ${formatDateCz(invoice.dueDate)}`
+            ) : (
+              `splatná ${formatDateCz(invoice.dueDate)}, ${relativeDaysCz(daysFromToday(invoice.dueDate))}`
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {isDraft && (
             <Button onClick={() => void onIssue()} disabled={busy}>
               <Send />
@@ -275,19 +286,20 @@ export function InvoiceDetailPage() {
             </Button>
           )}
           {canPdf && (
-            <Button variant="outline" onClick={() => setQrOpen(true)}>
-              <QrCode />
-              QR platba
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setQrOpen(true)}>
+                <QrCode />
+                QR platba
+              </Button>
+              <Button variant="outline" onClick={onDownload}>
+                <Download />
+                PDF
+              </Button>
+            </div>
           )}
-          {canPdf && (
-            <Button variant="outline" onClick={onDownload}>
-              <Download />
-              PDF
-            </Button>
-          )}
+          <div className="flex gap-2">
           <Button variant="outline" asChild>
-            <Link to={withContext(`/invoices/${invoice.id}/edit`)} className="no-underline">
+            <Link to={withContext(`/invoices/${invoice.id}/edit`)} className="text-foreground no-underline">
               <Pencil />
               Upravit
             </Link>
@@ -335,6 +347,7 @@ export function InvoiceDetailPage() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </div>
 

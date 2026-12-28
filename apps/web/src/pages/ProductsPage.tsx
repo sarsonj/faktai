@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSubject } from '../subject-api';
 import { createProduct, deleteProduct, listProducts, PRODUCTS_QUERY_KEY, updateProduct } from '../catalog-api';
-import { formatMoney, matchesSearch } from '../lib/format';
+import { formatMoney, matchesSearch, pluralCz } from '../lib/format';
+import { ListCard, ListEmpty, ListSearch } from '../components/app/ListCard';
 import { normalizeDecimalInput } from '../features/invoice-editor/editor-state';
 import { useConfirm } from '../components/app/confirm-context';
 import { Field } from '../components/app/Field';
@@ -99,42 +100,35 @@ export function ProductsPage() {
         }
       />
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input
-          type="search"
-          aria-label="Hledat"
-          placeholder="Hledat produkt…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-72 max-w-full bg-card pl-9"
-        />
-      </div>
-
       {query.isError && (
         <p className="m-0 text-sm text-destructive">
           {query.error instanceof Error ? query.error.message : 'Načtení produktů selhalo'}
         </p>
       )}
 
-      {query.data && items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center">
-          <Package className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="m-0 max-w-md text-muted-foreground">
+      <ListCard
+        toolbarStart={
+          query.data && (
+            <span className="text-sm text-muted-foreground">
+              {pluralCz(items.length, 'produkt', 'produkty', 'produktů')}
+            </span>
+          )
+        }
+        toolbarEnd={<ListSearch value={search} onChange={setSearch} placeholder="Hledat produkt…" />}
+      >
+        {query.data && items.length === 0 ? (
+          <ListEmpty icon={<Package className="size-8 text-muted-foreground" aria-hidden="true" />}>
             {search
               ? 'Pro zadané hledání nebyl nalezen žádný produkt.'
               : 'Zatím tu nic není. Přidejte produkt, nebo v editoru faktury uložte položku ikonou záložky.'}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
+          </ListEmpty>
+        ) : (
           <Table className="min-w-[560px]">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="pl-4">Název</TableHead>
-                <TableHead>Jednotka</TableHead>
                 <TableHead className="text-right">Cena za jednotku</TableHead>
-                {vatPayer && <TableHead>DPH</TableHead>}
+                {vatPayer && <TableHead className="text-right">DPH</TableHead>}
                 <TableHead className="w-12 pr-4">
                   <span className="sr-only">Akce</span>
                 </TableHead>
@@ -160,11 +154,11 @@ export function ProductsPage() {
                       {product.name}
                     </button>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{product.unit}</TableCell>
-                  <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
-                    {formatMoney(product.unitPrice)}
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">
+                    <span className="font-medium">{formatMoney(product.unitPrice)}</span>
+                    <span className="text-muted-foreground"> / {product.unit}</span>
                   </TableCell>
-                  {vatPayer && <TableCell className="text-muted-foreground">{product.vatRate} %</TableCell>}
+                  {vatPayer && <TableCell className="text-right text-muted-foreground tabular-nums">{product.vatRate} %</TableCell>}
                   <TableCell className="pr-4 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -189,8 +183,8 @@ export function ProductsPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
-      )}
+        )}
+      </ListCard>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="sm:max-w-md">

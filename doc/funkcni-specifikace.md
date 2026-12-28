@@ -806,6 +806,15 @@ Sekundární obrazovky:
 
 Landing page (CR-0068): papírové pozadí, nadpisy patkovým písmem. Hero s jedním hlavním tlačítkem a ukázkovou fakturou s QR kódem. Pod ním očíslovaný seznam funkcí „Co za tebe udělá“, sekce „Pro koho to je“ a tmavá patička s výzvou k založení účtu. Bez generovaných ilustrací.
 
+Pravidla rozvržení aplikace (CR-0069, Gestalt):
+1. Filtry seznamů (záložky, hledání, rok) jsou v liště uvnitř karty seznamu, vlevo záložky nebo počet záznamů.
+2. Souhrn s hlavní akcí je v editorech faktury a přijatého dokladu přilepený při posunu. Nastavení subjektu má dole lištu „Neuložené změny“ (Zahodit / Uložit změny), která se ukáže až po změně.
+3. Poznámka nemá vlastní kartu: u faktury je v kartě Položky („Poznámka na faktuře“), u přijatého dokladu v kartě Doklad.
+4. Číselná pole se mimo editaci zobrazují česky („1 600,00“); při psaní přijímají čárku i tečku.
+5. ARES: tlačítko „Načíst z ARES“ u pole IČO; hledání podle názvu je poslední položka našeptávače názvu.
+6. Vydané faktury: koncept má v seznamu šedé „bez čísla“, splatnost po splatnosti je červeně, jedna částka s DPH. Nová faktura ukazuje číslo, které dostane při vystavení, pod tlačítkem Vystavit (s přepnutím na vlastní číslo).
+7. DPH podklady: výchozí je období s nejbližší neprošlou lhůtou pro podání (25. den po skončení období); výběr období je v hlavičce stránky.
+
 ### 6.4 Routy a URL mapování
 1. `/` -> veřejná landing page projektu.
 2. `/onboarding/start` -> onboarding start (registrace + navázání na onboarding subjektu).

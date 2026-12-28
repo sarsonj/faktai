@@ -6,41 +6,14 @@ import { toast } from 'sonner';
 import { exportTaxReportXml, previewControlStatement, previewVatReturn } from '../tax-reports-api';
 import type { ControlStatementPreviewSummary } from '../tax-reports-api';
 import { getSubject } from '../subject-api';
-import { formatMoney } from '../lib/format';
+import { formatMoney, pluralCz } from '../lib/format';
 import { PageHeader } from '../components/app/PageHeader';
 import type { TaxPeriodType, TaxReportType } from '../types';
+import { MONTHS, defaultPeriod, filingDeadline, periodLabel, type Period } from '../features/tax/tax-period';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const MONTHS = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
-
-type Period = { periodType: TaxPeriodType; year: number; value: number };
-
-function previousPeriod(periodType: TaxPeriodType): Period {
-  const now = new Date();
-  const year = now.getFullYear();
-  if (periodType === 'month') {
-    const month = now.getMonth() + 1;
-    return month === 1 ? { periodType, year: year - 1, value: 12 } : { periodType, year, value: month - 1 };
-  }
-  const quarter = Math.floor(now.getMonth() / 3) + 1;
-  return quarter === 1 ? { periodType, year: year - 1, value: 4 } : { periodType, year, value: quarter - 1 };
-}
-
-function periodLabel(period: Period): string {
-  return period.periodType === 'month'
-    ? `${MONTHS[period.value - 1]} ${period.year}`
-    : `${period.value}. čtvrtletí ${period.year}`;
-}
-
-/** Lhůta pro podání: 25. den po skončení období. */
-function filingDeadline(period: Period): string {
-  const endMonth = period.periodType === 'month' ? period.value : period.value * 3;
-  const deadline = new Date(period.year, endMonth, 25);
-  return deadline.toLocaleDateString('cs-CZ');
-}
 
 function PreviewRow({ label, row, value }: { label: string; row: string; value: string }) {
   if (Number(value) === 0) return null;
@@ -186,7 +159,7 @@ export function ControlStatementPreview({ summary }: { summary: ControlStatement
 }
 
 function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodType }) {
-  const [period, setPeriod] = useState<Period>(() => previousPeriod(initialPeriodType));
+  const [period, setPeriod] = useState<Period>(() => defaultPeriod(initialPeriodType));
   const [exporting, setExporting] = useState<TaxReportType | null>(null);
   const currentYear = new Date().getFullYear();
   const years = [currentYear, currentYear - 1, currentYear - 2];
@@ -222,15 +195,17 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="period-type">Období</Label>
-            <Select
-              value={period.periodType}
-              onValueChange={(value) => setPeriod(previousPeriod(value as TaxPeriodType))}
-            >
-              <SelectTrigger id="period-type" className="w-36">
+      <PageHeader
+        title="DPH podklady"
+        description={
+          <>
+            <span className="font-medium text-foreground">{periodLabel(period)}</span> · podat do {filingDeadline(period)}
+          </>
+        }
+        actions={
+          <>
+            <Select value={period.periodType} onValueChange={(value) => setPeriod(defaultPeriod(value as TaxPeriodType))}>
+              <SelectTrigger aria-label="Typ období" className="w-32 bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -238,11 +213,8 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
                 <SelectItem value="quarter">Čtvrtletní</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="period-value">{period.periodType === 'month' ? 'Měsíc' : 'Čtvrtletí'}</Label>
             <Select value={String(period.value)} onValueChange={(value) => setPeriod({ ...period, value: Number(value) })}>
-              <SelectTrigger id="period-value" className="w-44">
+              <SelectTrigger aria-label={period.periodType === 'month' ? 'Měsíc' : 'Čtvrtletí'} className="w-40 bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -253,11 +225,8 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="period-year">Rok</Label>
             <Select value={String(period.year)} onValueChange={(value) => setPeriod({ ...period, year: Number(value) })}>
-              <SelectTrigger id="period-year" className="w-28">
+              <SelectTrigger aria-label="Rok" className="w-24 bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -268,19 +237,21 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <p className="m-0 ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-            <Info className="size-4" aria-hidden="true" />
-            Lhůta pro podání: {filingDeadline(period)}
-          </p>
-        </CardContent>
-      </Card>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Přiznání k DPH</CardTitle>
-            <CardDescription>{periodLabel(period)}</CardDescription>
+            <CardDescription>
+              {!preview.data
+                ? 'Řádky přiznání z dokladů v období'
+                : preview.data.invoiceCount + preview.data.receivedDocumentCount === 0
+                  ? 'V období nejsou žádné doklady.'
+                  : `Z ${pluralCz(preview.data.invoiceCount, 'vydané faktury', 'vydaných faktur', 'vydaných faktur')} a ${pluralCz(preview.data.receivedDocumentCount, 'přijatého dokladu', 'přijatých dokladů', 'přijatých dokladů')}`}
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
             {preview.isPending ? (
@@ -291,11 +262,6 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
               </p>
             ) : rows ? (
               <>
-                <p className="m-0 text-sm text-muted-foreground">
-                  {preview.data.invoiceCount + preview.data.receivedDocumentCount === 0
-                    ? 'V období nejsou žádné doklady.'
-                    : `Z ${preview.data.invoiceCount} vydaných faktur a ${preview.data.receivedDocumentCount} přijatých dokladů`}
-                </p>
                 <dl className="m-0 divide-y">
                   <PreviewRow row="1" label="Daň 21 %" value={rows.r1_vat} />
                   <PreviewRow row="2" label="Daň 12 %" value={rows.r2_vat} />
@@ -330,7 +296,7 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
         <Card>
           <CardHeader>
             <CardTitle>Kontrolní hlášení</CardTitle>
-            <CardDescription>{periodLabel(period)}</CardDescription>
+            <CardDescription>Oddíly podle dokladů v období</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
             {khPreview.isPending ? (
@@ -342,11 +308,7 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
             ) : (
               <ControlStatementPreview summary={khPreview.data.summary} />
             )}
-            <p className="m-0 text-xs text-muted-foreground">
-              XML se před stažením ověří proti schématu finanční správy.
-            </p>
             <Button
-              variant="outline"
               className="mt-auto"
               disabled={exporting !== null}
               onClick={() => void onExport('control_statement')}
@@ -357,6 +319,10 @@ function TaxReportsForm({ initialPeriodType }: { initialPeriodType: TaxPeriodTyp
           </CardContent>
         </Card>
       </div>
+      <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
+        <Info className="size-4 shrink-0" aria-hidden="true" />
+        Oba soubory se před stažením ověří proti schématu finanční správy. Nahrajete je na portál EPO.
+      </p>
     </div>
   );
 }
@@ -366,7 +332,9 @@ export function TaxReportsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="DPH podklady" description="XML podání pro finanční úřad z vydaných faktur a přijatých dokladů." />
+      {(subject.isPending || subject.isError || !subject.data.isVatPayer) && (
+        <PageHeader title="DPH podklady" description="XML podání pro finanční úřad z vydaných faktur a přijatých dokladů." />
+      )}
       {subject.isPending ? (
         <p className="m-0 text-muted-foreground">Načítám…</p>
       ) : subject.isError ? (

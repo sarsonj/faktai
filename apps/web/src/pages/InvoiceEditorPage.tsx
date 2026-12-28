@@ -24,9 +24,7 @@ import {
 } from '../features/invoice-editor/editor-state';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -75,8 +73,9 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
         setState((current) => {
           if (requestId !== reserveRequestIdRef.current) return current;
           if (customInvoiceNumberModeRef.current && !force) return current;
-          const syncVs = current.variableSymbol === '' || current.variableSymbol === current.invoiceNumber;
-          return { ...current, invoiceNumber, variableSymbol: syncVs ? invoiceNumber : current.variableSymbol };
+          // VS zůstává prázdný s nápovědou „Doplní se z čísla faktury“ – doplní ho server (CR-0069).
+          const syncedVs = current.variableSymbol === current.invoiceNumber;
+          return { ...current, invoiceNumber, variableSymbol: syncedVs ? '' : current.variableSymbol };
         });
       } catch (err) {
         if (requestId === reserveRequestIdRef.current) {
@@ -276,7 +275,7 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
   const canIssue = mode === 'create' || invoice?.status === 'draft';
   const title =
     mode === 'create'
-      ? `Nová faktura${state.invoiceNumber ? ` ${state.invoiceNumber}` : ''}`
+      ? 'Nová faktura'
       : `Úprava faktury ${invoice?.invoiceNumber ?? ''}`;
 
   return (
@@ -292,8 +291,8 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
       <div className="flex flex-col gap-1">
         <h1 className="m-0 flex items-center gap-3 text-2xl font-bold tracking-tight">
           {title}
-          {mode === 'create' && reservingNumber && <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Přiděluji číslo" />}
         </h1>
+        {mode === 'create' && <p className="m-0 text-muted-foreground">Číslo dostane při vystavení.</p>}
         {mode === 'edit' && advancedEdit && invoice?.status === 'paid' ? (
           <p className="m-0 flex items-center gap-2 text-sm text-amber-700">
             <TriangleAlert className="size-4" aria-hidden="true" />
@@ -310,8 +309,8 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
             <CardHeader>
               <CardTitle>Doklad</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field id="issue-date" label="Datum vystavení">
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-6">
+              <Field id="issue-date" label="Vystavení" className="sm:col-span-2">
                 <Input
                   id="issue-date"
                   type="date"
@@ -320,16 +319,7 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   onChange={(event) => onIssueDateChange(event.target.value)}
                 />
               </Field>
-              <Field id="due-date" label="Datum splatnosti">
-                <Input
-                  id="due-date"
-                  type="date"
-                  disabled={readOnly}
-                  value={state.dueDate}
-                  onChange={(event) => patch({ dueDate: event.target.value })}
-                />
-              </Field>
-              <Field id="supply-date" label="Datum zdanitelného plnění (DUZP)">
+              <Field id="supply-date" label="DUZP" className="sm:col-span-2">
                 <Input
                   id="supply-date"
                   type="date"
@@ -338,19 +328,28 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   onChange={(event) => patch({ taxableSupplyDate: event.target.value })}
                 />
               </Field>
-              <Field id="variable-symbol" label="Variabilní symbol">
+              <Field id="due-date" label="Splatnost" className="sm:col-span-2">
+                <Input
+                  id="due-date"
+                  type="date"
+                  disabled={readOnly}
+                  value={state.dueDate}
+                  onChange={(event) => patch({ dueDate: event.target.value })}
+                />
+              </Field>
+              <Field id="variable-symbol" label="Variabilní symbol" className={isVatPayer ? 'sm:col-span-2' : 'sm:col-span-3'}>
                 <Input
                   id="variable-symbol"
                   inputMode="numeric"
                   disabled={readOnly}
-                  placeholder="Doplní se z čísla faktury při vystavení"
+                  placeholder="Doplní se z čísla faktury"
                   value={state.variableSymbol}
                   onChange={(event) => patch({ variableSymbol: event.target.value.replace(/\s+/g, '') })}
                 />
               </Field>
 
               {isVatPayer ? (
-                <Field id="tax-regime" label="Daňový režim" className="sm:col-span-2">
+                <Field id="tax-regime" label="Daňový režim" className="sm:col-span-4">
                   <Select
                     disabled={readOnly}
                     value={state.taxClassification}
@@ -369,7 +368,7 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   </Select>
                 </Field>
               ) : (
-                <p className="m-0 text-sm text-muted-foreground sm:col-span-2">
+                <p className="m-0 self-end pb-2 text-sm text-muted-foreground sm:col-span-3">
                   Nejste plátce DPH – faktura se vystaví bez DPH.
                 </p>
               )}
@@ -379,7 +378,7 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   id="reverse-charge-code"
                   label="Kód předmětu plnění"
                   hint="Uvádí se v kontrolním hlášení (oddíl A.1)."
-                  className="sm:col-span-2"
+                  className="sm:col-span-6"
                 >
                   <Select
                     disabled={readOnly}
@@ -400,33 +399,20 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                 </Field>
               )}
 
-              {mode === 'create' && (
-                <div className="flex flex-col gap-3 border-t pt-4 sm:col-span-2">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="custom-number"
-                      checked={useCustomInvoiceNumber}
-                      onCheckedChange={(checked) => onToggleCustomInvoiceNumber(checked === true)}
-                    />
-                    <Label htmlFor="custom-number" className="font-normal">
-                      Použít vlastní číslo dokladu
-                    </Label>
-                  </div>
-                  {useCustomInvoiceNumber && (
-                    <Field
-                      id="custom-number-value"
-                      label="Vlastní číslo dokladu"
-                      hint="Kontroluje se jen neprázdnost a jedinečnost v řadě."
-                    >
-                      <Input
-                        id="custom-number-value"
-                        placeholder="Např. FV/2026-001"
-                        value={state.invoiceNumber}
-                        onChange={(event) => onCustomInvoiceNumberChange(event.target.value)}
-                      />
-                    </Field>
-                  )}
-                </div>
+              {mode === 'create' && useCustomInvoiceNumber && (
+                <Field
+                  id="custom-number-value"
+                  label="Vlastní číslo dokladu"
+                  hint="Kontroluje se jen neprázdnost a jedinečnost v řadě."
+                  className="border-t pt-4 sm:col-span-6"
+                >
+                  <Input
+                    id="custom-number-value"
+                    placeholder="Např. FV/2026-001"
+                    value={state.invoiceNumber}
+                    onChange={(event) => onCustomInvoiceNumberChange(event.target.value)}
+                  />
+                </Field>
               )}
             </CardContent>
           </Card>
@@ -442,27 +428,20 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
             onRemove={(index) =>
               setState((current) => ({ ...current, items: current.items.filter((_, i) => i !== index) }))
             }
+            footer={
+              <Field id="note" label="Poznámka na faktuře">
+                <Textarea
+                  id="note"
+                  rows={2}
+                  disabled={readOnly}
+                  placeholder="Např. Děkuji za spolupráci."
+                  value={state.note}
+                  onChange={(event) => patch({ note: event.target.value })}
+                />
+              </Field>
+            }
           />
 
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <Label htmlFor="note" className="text-base">
-                  Poznámka
-                </Label>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                id="note"
-                rows={3}
-                disabled={readOnly}
-                placeholder="Zobrazí se na faktuře"
-                value={state.note}
-                onChange={(event) => patch({ note: event.target.value })}
-              />
-            </CardContent>
-          </Card>
         </div>
 
         <Card className="lg:sticky lg:top-6">
@@ -501,6 +480,30 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
                   {saving ? <Loader2 className="animate-spin" /> : <Send />}
                   Vystavit fakturu
                 </Button>
+              )}
+              {mode === 'create' && (
+                <p className="m-0 -mt-0.5 mb-1 text-center text-xs text-muted-foreground">
+                  {useCustomInvoiceNumber ? (
+                    'Dostane vlastní číslo'
+                  ) : reservingNumber ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                      Přiděluji číslo…
+                    </span>
+                  ) : (
+                    <>
+                      Dostane číslo <span className="font-medium text-foreground tabular-nums">{state.invoiceNumber}</span>
+                    </>
+                  )}
+                  {' · '}
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => onToggleCustomInvoiceNumber(!useCustomInvoiceNumber)}
+                  >
+                    {useCustomInvoiceNumber ? 'číslo z řady' : 'vlastní číslo'}
+                  </button>
+                </p>
               )}
               <Button variant={canIssue ? 'outline' : 'default'} disabled={busy || readOnly} onClick={() => void onSave()}>
                 <Save />

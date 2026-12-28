@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Loader2, Search } from 'lucide-react';
-import { searchRegistryCompanies } from '../../registry-api';
 import { CUSTOMERS_QUERY_KEY, listCustomers } from '../../catalog-api';
 import { matchesSearch, normalizeSearchText } from '../../lib/format';
 import type { Customer, RegistryCompanyResult } from '../../types';
 import { SuggestInput, type Suggestion } from '../../components/app/SuggestInput';
-import { Button } from '@/components/ui/button';
+import { AresIcoButton, AresResults } from '../../components/app/AresLookup';
+import { ARES_SEARCH, aresSuggestion, useAresLookup } from '../../components/app/ares-lookup';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import type { EditorState } from './editor-state';
@@ -37,10 +36,6 @@ export function CustomerSection({
   /** Bez karty a bez nabídky z adresáře – pro formulář samotného adresáře (CR-0066). */
   embedded?: boolean;
 }) {
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [results, setResults] = useState<RegistryCompanyResult[]>([]);
   const customersQuery = useQuery({
     queryKey: CUSTOMERS_QUERY_KEY,
     queryFn: listCustomers,
@@ -74,27 +69,8 @@ export function CustomerSection({
     });
   };
 
-  const onLookup = async () => {
-    const term = query.trim() || value.customerIco || value.customerName;
-    if (!term) {
-      setMessage('Zadejte IČO nebo název odběratele.');
-      return;
-    }
-    setLoading(true);
-    setMessage(null);
-    setResults([]);
-    try {
-      const items = await searchRegistryCompanies(term);
-      setResults(items);
-      if (items.length === 0) setMessage('Žádný záznam nebyl nalezen.');
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Vyhledání odběratele selhalo.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const apply = (item: RegistryCompanyResult) => {
+  const ares = useAresLookup();
+  const applyAres = (item: RegistryCompanyResult) =>
     onChange({
       customerName: item.name || value.customerName,
       customerIco: item.ico || value.customerIco,
@@ -104,70 +80,24 @@ export function CustomerSection({
       customerPostalCode: item.postalCode || value.customerPostalCode,
       customerCountryCode: item.countryCode || value.customerCountryCode,
     });
-    setResults([]);
-    setMessage(null);
-    setQuery('');
-  };
+
+  const nameSuggestions: Suggestion<Customer | typeof ARES_SEARCH>[] = readOnly
+    ? []
+    : [...customerSuggestions, ...[aresSuggestion(value.customerName)].filter((s) => s !== null)];
 
   const content = (
     <>
-        {!readOnly && (
-          <div className="flex flex-col gap-2">
-            {/* div, ne form: sekce bývá uvnitř formuláře (dialog adresáře) a formuláře nelze vnořovat */}
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  aria-label="Vyhledat odběratele v ARES"
-                  placeholder="Vyhledat v ARES podle IČO nebo názvu"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void onLookup();
-                    }
-                  }}
-                  className="pl-9"
-                />
-              </div>
-              <Button type="button" variant="secondary" disabled={loading} onClick={() => void onLookup()}>
-                {loading ? <Loader2 className="animate-spin" /> : null}
-                Vyhledat
-              </Button>
-            </div>
-            {message && <p className="m-0 text-sm text-muted-foreground">{message}</p>}
-            {results.length > 0 && (
-              <ul className="m-0 flex list-none flex-col divide-y rounded-lg border p-0">
-                {results.map((item) => (
-                  <li key={`${item.ico}-${item.name}`}>
-                    <button
-                      type="button"
-                      onClick={() => apply(item)}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-accent"
-                    >
-                      <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{item.name}</span>
-                        <span className="block truncate text-muted-foreground">
-                          IČO {item.ico}
-                          {item.city ? ` · ${item.city}` : ''}
-                        </span>
-                      </span>
-                      <span className="text-primary">Použít</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <Field
             id="customer-name"
             label="Název / jméno"
-            hint={readOnly || embedded ? undefined : 'Začněte psát a vyberte odběratele z adresáře, nebo vyplňte nového.'}
+            hint={
+              readOnly
+                ? undefined
+                : embedded
+                  ? 'Začněte psát a můžete firmu vyhledat v ARES.'
+                  : 'Začněte psát a vyberte odběratele z adresáře, nebo ho vyhledejte v ARES.'
+            }
             className="sm:col-span-6"
           >
             <SuggestInput
@@ -176,19 +106,27 @@ export function CustomerSection({
               disabled={readOnly}
               value={value.customerName}
               onChange={(event) => onChange({ customerName: event.target.value })}
-              suggestions={customerSuggestions}
-              onPick={applyCustomer}
-              heading="Adresář odběratelů"
+              suggestions={nameSuggestions}
+              onPick={(picked) => (picked === ARES_SEARCH ? ares.byName(value.customerName) : applyCustomer(picked))}
+              heading={customerSuggestions.length > 0 ? 'Adresář odběratelů' : undefined}
             />
           </Field>
+          {!readOnly && ares.results.length + (ares.message ? 1 : 0) > 0 && (
+            <div className="sm:col-span-6">
+              <AresResults lookup={ares} onApply={applyAres} />
+            </div>
+          )}
           <Field id="customer-ico" label="IČO" className="sm:col-span-3">
-            <Input
-              id="customer-ico"
-              disabled={readOnly}
-              inputMode="numeric"
-              value={value.customerIco}
-              onChange={(event) => onChange({ customerIco: event.target.value.replace(/\s+/g, '') })}
-            />
+            <div className="flex gap-2">
+              <Input
+                id="customer-ico"
+                disabled={readOnly}
+                inputMode="numeric"
+                value={value.customerIco}
+                onChange={(event) => onChange({ customerIco: event.target.value.replace(/\s+/g, '') })}
+              />
+              {!readOnly && <AresIcoButton lookup={ares} ico={value.customerIco} onApply={applyAres} />}
+            </div>
           </Field>
           <Field id="customer-dic" label="DIČ" className="sm:col-span-3">
             <Input

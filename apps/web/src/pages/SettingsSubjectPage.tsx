@@ -27,7 +27,7 @@ export function SettingsSubjectPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Nastavení subjektu"
-        description="Identifikační, daňové a bankovní údaje, které se propisují na nové faktury."
+        description="Údaje se propisují na nově vystavené faktury. U už vystavené faktury je aktualizujete v jejím detailu (menu ··· → Aktualizovat údaje dodavatele)."
       />
       {subject.isPending ? (
         <p className="m-0 text-muted-foreground">Načítám subjekt…</p>
@@ -43,14 +43,11 @@ export function SettingsSubjectPage() {
           initial={subject.data}
           loading={saving}
           showRegistryLookup={false}
+          stickySaveBar
           onSubmit={onSubmit}
           submitLabel="Uložit změny"
         />
       )}
-      <p className="m-0 text-sm text-muted-foreground">
-        Změny se projeví na nově vystavených fakturách. U již vystavené faktury lze údaje dodavatele aktualizovat
-        v jejím detailu (menu „⋯“ → Aktualizovat údaje dodavatele).
-      </p>
     </div>
   );
 }

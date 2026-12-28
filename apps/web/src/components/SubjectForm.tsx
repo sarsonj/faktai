@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import type { SubjectInput, SubjectProfile } from '../types';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,8 @@ type SubjectFormProps = {
   submitLabel: string;
   loading?: boolean;
   showRegistryLookup?: boolean;
+  /** Lišta „Neuložené změny“ přilepená dole, jen když je co uložit (CR-0069). */
+  stickySaveBar?: boolean;
   onSubmit: (payload: SubjectInput) => Promise<void>;
 };
 
@@ -27,8 +29,16 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 /** Formulář subjektu pro nastavení – všechny sekce najednou, jedno uložení. */
-export function SubjectForm({ initial, submitLabel, loading = false, showRegistryLookup = true, onSubmit }: SubjectFormProps) {
+export function SubjectForm({
+  initial,
+  submitLabel,
+  loading = false,
+  showRegistryLookup = true,
+  stickySaveBar = false,
+  onSubmit,
+}: SubjectFormProps) {
   const [state, setState] = useState<SubjectFormState>(() => toInitialState(initial));
+  const dirty = useMemo(() => JSON.stringify(state) !== JSON.stringify(toInitialState(initial)), [state, initial]);
   const [error, setError] = useState<string | null>(null);
   const patch = (next: Partial<SubjectFormState>) => setState((current) => ({ ...current, ...next }));
 
@@ -65,6 +75,37 @@ export function SubjectForm({ initial, submitLabel, loading = false, showRegistr
         <PaymentFields state={state} patch={patch} disabled={loading} />
       </Section>
 
+      {stickySaveBar ? (
+        (dirty || error) && (
+          <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg">
+            {error ? (
+              <p role="alert" className="m-0 mr-auto text-sm text-destructive">
+                {error}
+              </p>
+            ) : (
+              <p className="m-0 mr-auto flex items-center gap-2 text-sm font-medium">
+                <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+                Neuložené změny
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={loading}
+              onClick={() => {
+                setState(toInitialState(initial));
+                setError(null);
+              }}
+            >
+              Zahodit
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" /> : <Save />}
+              {submitLabel}
+            </Button>
+          </div>
+        )
+      ) : (
       <div className="flex flex-wrap items-center justify-end gap-3">
         {error && (
           <p role="alert" className="m-0 mr-auto text-sm text-destructive">
@@ -76,6 +117,7 @@ export function SubjectForm({ initial, submitLabel, loading = false, showRegistr
           {submitLabel}
         </Button>
       </div>
+      )}
     </form>
   );
 }

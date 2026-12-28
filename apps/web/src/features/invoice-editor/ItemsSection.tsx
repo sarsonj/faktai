@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkPlus, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,6 +6,8 @@ import { createProduct, listProducts, PRODUCTS_QUERY_KEY } from '../../catalog-a
 import { formatMoney, matchesSearch, normalizeSearchText } from '../../lib/format';
 import type { Product } from '../../types';
 import { SuggestInput, type Suggestion } from '../../components/app/SuggestInput';
+import { DecimalInput } from '../../components/app/DecimalInput';
+import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,8 +15,12 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { calculateLine, normalizeDecimalInput, type EditorItemState } from './editor-state';
 
-// Druhý řádek položky: množství, jednotka, cena, DPH, celkem, odebrat.
-const GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[88px_80px_minmax(0,1fr)_96px_minmax(0,1fr)_36px] sm:items-center';
+// Položka v jednom řádku (CR-0069): popis | množství | jednotka | cena/j. | DPH | celkem | odebrat.
+// V úzkém kontejneru se popis zalomí nad ostatní pole.
+const GRID_VAT =
+  'grid grid-cols-3 items-center gap-2 @[620px]:grid-cols-[minmax(0,1fr)_60px_60px_100px_84px_96px_36px]';
+const GRID_NO_VAT =
+  'grid grid-cols-3 items-center gap-2 @[620px]:grid-cols-[minmax(0,1fr)_64px_72px_112px_104px_36px]';
 
 export function ItemsSection({
   items,
@@ -23,6 +29,7 @@ export function ItemsSection({
   onChange,
   onAdd,
   onRemove,
+  footer,
 }: {
   items: EditorItemState[];
   readOnly: boolean;
@@ -30,7 +37,10 @@ export function ItemsSection({
   onChange: (index: number, patch: Partial<EditorItemState>) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
+  /** Obsah pod položkami – poznámka na faktuře (CR-0069). */
+  footer?: ReactNode;
 }) {
+  const grid = vatCharged ? GRID_VAT : GRID_NO_VAT;
   const queryClient = useQueryClient();
   const productsQuery = useQuery({ queryKey: PRODUCTS_QUERY_KEY, queryFn: listProducts, enabled: !readOnly });
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
@@ -83,12 +93,13 @@ export function ItemsSection({
           </Button>
         )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <div className={`hidden text-xs font-medium text-muted-foreground sm:grid ${GRID}`} aria-hidden="true">
-          <span className="text-right">Množství</span>
+      <CardContent className="@container flex flex-col gap-3">
+        <div className={cn(grid, 'hidden text-xs font-medium text-muted-foreground @[620px]:grid')} aria-hidden="true">
+          <span>Popis</span>
+          <span className="text-right">Množ.</span>
           <span>Jednotka</span>
           <span className="text-right">Cena/j.</span>
-          <span>DPH</span>
+          {vatCharged && <span>DPH</span>}
           <span className="text-right">Celkem</span>
           <span />
         </div>
@@ -96,48 +107,50 @@ export function ItemsSection({
         {items.map((item, index) => {
           const line = calculateLine(item, vatCharged);
           const n = index + 1;
+          const canSave =
+            !readOnly && item.description.trim() !== '' && !productNames.has(normalizeSearchText(item.description));
           return (
-            <div key={index} className={`flex flex-col gap-2 ${index > 0 ? 'border-t pt-3' : ''}`}>
-              <div className="flex gap-2">
-                <div className="min-w-0 flex-1">
-                  <SuggestInput
-                    aria-label={`Popis položky ${n}`}
-                    placeholder={readOnly ? undefined : `Popis položky ${n} – nebo vyberte z produktů`}
-                    disabled={readOnly}
-                    value={item.description}
-                    onChange={(event) => onChange(index, { description: event.target.value })}
-                    suggestions={readOnly ? [] : suggestionsFor(item.description)}
-                    onPick={(product) => applyProduct(index, product)}
-                    heading="Produkty"
-                  />
-                </div>
-                {!readOnly &&
-                  item.description.trim() !== '' &&
-                  !productNames.has(normalizeSearchText(item.description)) && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Uložit položku ${n} do produktů`}
-                          onClick={() => void saveAsProduct(item)}
-                        >
-                          <BookmarkPlus />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Uložit do produktů</TooltipContent>
-                    </Tooltip>
-                  )}
+            <div
+              key={index}
+              className={cn(grid, index > 0 && 'border-t pt-3 @[620px]:border-t-0 @[620px]:pt-0')}
+            >
+              <div className="relative col-span-full @[620px]:col-span-1">
+                <SuggestInput
+                  aria-label={`Popis položky ${n}`}
+                  placeholder={readOnly ? undefined : 'Popis nebo produkt'}
+                  disabled={readOnly}
+                  value={item.description}
+                  onChange={(event) => onChange(index, { description: event.target.value })}
+                  suggestions={readOnly ? [] : suggestionsFor(item.description)}
+                  onPick={(product) => applyProduct(index, product)}
+                  heading="Produkty"
+                  className={canSave ? 'pr-9' : undefined}
+                />
+                {canSave && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Uložit položku ${n} do produktů`}
+                        onClick={() => void saveAsProduct(item)}
+                        className="absolute top-0.5 right-0.5 size-8 text-muted-foreground"
+                      >
+                        <BookmarkPlus />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Uložit do produktů</TooltipContent>
+                  </Tooltip>
+                )}
               </div>
-              <div className={GRID}>
-              <Input
+              <DecimalInput
                 aria-label={`Množství položky ${n}`}
-                inputMode="decimal"
                 disabled={readOnly}
                 value={item.quantity}
-                onChange={(event) => onChange(index, { quantity: event.target.value })}
-                className="text-right tabular-nums"
+                minFractionDigits={0}
+                maxFractionDigits={3}
+                onValueChange={(value) => onChange(index, { quantity: value })}
               />
               <Input
                 aria-label={`Jednotka položky ${n}`}
@@ -145,21 +158,19 @@ export function ItemsSection({
                 value={item.unit}
                 onChange={(event) => onChange(index, { unit: event.target.value })}
               />
-              <Input
+              <DecimalInput
                 aria-label={`Cena za jednotku položky ${n}`}
-                inputMode="decimal"
                 disabled={readOnly}
                 value={item.unitPrice}
-                onChange={(event) => onChange(index, { unitPrice: event.target.value })}
-                className="text-right tabular-nums"
+                onValueChange={(value) => onChange(index, { unitPrice: value })}
               />
-              {vatCharged ? (
+              {vatCharged && (
                 <Select
                   disabled={readOnly}
                   value={String(item.vatRate)}
                   onValueChange={(value) => onChange(index, { vatRate: Number(value) })}
                 >
-                  <SelectTrigger aria-label={`Sazba DPH položky ${n}`} className="w-full">
+                  <SelectTrigger aria-label={`Sazba DPH položky ${n}`} className="w-full whitespace-nowrap">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -168,10 +179,8 @@ export function ItemsSection({
                     <SelectItem value="0">0 %</SelectItem>
                   </SelectContent>
                 </Select>
-              ) : (
-                <span className="flex items-center text-sm text-muted-foreground">bez DPH</span>
               )}
-              <span className="flex items-center justify-end text-sm font-medium tabular-nums">
+              <span className="flex items-center justify-end text-sm font-medium whitespace-nowrap tabular-nums">
                 {formatMoney(line.withVat)}
               </span>
               <div className="flex justify-end">
@@ -187,10 +196,13 @@ export function ItemsSection({
                   </Button>
                 )}
               </div>
-              </div>
             </div>
           );
         })}
+
+        {!vatCharged && <p className="m-0 text-xs text-muted-foreground">Položky jsou bez DPH.</p>}
+
+        {footer && <div className="mt-2 border-t pt-4">{footer}</div>}
       </CardContent>
     </Card>
   );

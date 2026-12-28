@@ -35,3 +35,24 @@ export function matchesSearch(fields: Array<string | null | undefined>, query: s
   if (!needle) return true;
   return fields.some((field) => !!field && normalizeSearchText(field).includes(needle));
 }
+
+/** Český plurál: 1 doklad, 2–4 doklady, 5+ dokladů. */
+export function pluralCz(count: number, one: string, few: string, many: string): string {
+  const word = count === 1 ? one : count >= 2 && count <= 4 ? few : many;
+  return `${count} ${word}`;
+}
+
+/**
+ * Číslo v českém zápisu bez měny („1 600,00“). Nečíselný vstup vrací beze změny,
+ * prázdný zůstane prázdný. Přijímá desetinnou čárku i tečku a mezery.
+ */
+export function formatDecimalCz(value: string, minFractionDigits = 2, maxFractionDigits = minFractionDigits): string {
+  const trimmed = value.trim();
+  if (trimmed === '') return '';
+  const number = Number(trimmed.replace(/\s+/g, '').replace(',', '.'));
+  if (!Number.isFinite(number)) return value;
+  return number.toLocaleString('cs-CZ', {
+    minimumFractionDigits: minFractionDigits,
+    maximumFractionDigits: maxFractionDigits,
+  });
+}

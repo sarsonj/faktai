@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Copy, Download, Eye, FilePlus2, MoreHorizontal, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Eye, FilePlus2, MoreHorizontal, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { deleteInvoice, downloadInvoicePdf, listInvoices } from '../invoice-api';
 import { PaymentQrDialog } from '../features/invoice-payment/PaymentQrDialog';
 import { formatDateCz } from '../date-utils';
 import { formatMoney } from '../lib/format';
+import { ListCard, ListSearch } from '../components/app/ListCard';
+import { cn } from '@/lib/utils';
 import { useConfirm } from '../components/app/confirm-context';
 import { PageHeader } from '../components/app/PageHeader';
 import { StatusBadge } from '../components/app/StatusBadge';
@@ -19,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -151,52 +152,61 @@ export function InvoicesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
-          value={status}
-          onValueChange={(value) => setQuery({ status: value as InvoiceListFilter, page: 1 })}
-          className="max-w-full overflow-x-auto [scrollbar-width:none]"
-        >
-          <TabsList className="w-max">
-            {FILTERS.map((filter) => (
-              <TabsTrigger key={filter.value} value={filter.value} className="gap-1.5">
-                {filter.label}
-                <span className="text-muted-foreground tabular-nums">{data?.statusCounts?.[filter.value] ?? '–'}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex flex-wrap gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              type="search"
-              aria-label="Hledat"
-              placeholder="Hledat odběratele nebo číslo…"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              className="w-64 max-w-full bg-card pl-9"
-            />
-          </div>
-          <Select value={String(year)} onValueChange={(value) => setQuery({ year: Number(value), page: 1 })}>
-            <SelectTrigger aria-label="Rok" className="w-24 bg-card">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {yearOptions.map((option) => (
-                <SelectItem key={option} value={String(option)}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       {error && <p className="m-0 text-sm text-destructive">{error}</p>}
 
+      <ListCard
+        toolbarStart={
+            <Tabs
+              value={status}
+              onValueChange={(value) => setQuery({ status: value as InvoiceListFilter, page: 1 })}
+              className="max-w-full overflow-x-auto [scrollbar-width:none]"
+            >
+              <TabsList className="w-max">
+                {FILTERS.map((filter) => (
+                  <TabsTrigger
+                    key={filter.value}
+                    value={filter.value}
+                    className={cn(
+                      'gap-1.5',
+                      filter.value === 'overdue' && (data?.statusCounts?.overdue ?? 0) > 0 && 'text-destructive',
+                    )}
+                  >
+                    {filter.label}
+                    <span
+                      className={cn(
+                        'tabular-nums',
+                        filter.value === 'overdue' && (data?.statusCounts?.overdue ?? 0) > 0
+                          ? 'font-semibold text-destructive'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {data?.statusCounts?.[filter.value] ?? '–'}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+        }
+        toolbarEnd={
+          <>
+            <ListSearch value={searchText} onChange={setSearchText} placeholder="Hledat odběratele nebo číslo…" />
+            <Select value={String(year)} onValueChange={(value) => setQuery({ year: Number(value), page: 1 })}>
+              <SelectTrigger aria-label="Rok" className="w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {yearOptions.map((option) => (
+                  <SelectItem key={option} value={String(option)}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
+      >
       {data && data.items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center">
+        <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
           <FilePlus2 className="size-8 text-muted-foreground" aria-hidden="true" />
           <p className="m-0 text-muted-foreground">
             {q || status !== 'all' ? 'Pro zadaný filtr nebyly nalezeny žádné doklady.' : 'Zatím nemáte žádné faktury.'}
@@ -208,7 +218,7 @@ export function InvoicesPage() {
           </Button>
         </div>
       ) : (
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <>
         <Table className="min-w-[720px]">
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -216,7 +226,7 @@ export function InvoicesPage() {
               <TableHead>Odběratel</TableHead>
               <TableHead>Vystaveno</TableHead>
               <TableHead>Splatnost</TableHead>
-              <TableHead className="text-right">Částka</TableHead>
+              <TableHead className="text-right">Částka s DPH</TableHead>
               <TableHead>Stav</TableHead>
               <TableHead className="w-24 pr-4">
                 <span className="sr-only">Akce</span>
@@ -236,9 +246,12 @@ export function InvoicesPage() {
                 <TableCell className="pl-4 align-top">
                   <Link
                     to={withContext(`/invoices/${item.id}`)}
-                    className="font-semibold text-primary tabular-nums no-underline hover:underline"
+                    className={cn(
+                      'tabular-nums no-underline hover:underline',
+                      item.invoiceNumber ? 'font-semibold text-primary' : 'text-muted-foreground',
+                    )}
                   >
-                    {item.invoiceNumber ?? 'Koncept'}
+                    {item.invoiceNumber ?? 'bez čísla'}
                   </Link>
                 </TableCell>
                 <TableCell className="w-full max-w-0 align-top">
@@ -250,10 +263,18 @@ export function InvoicesPage() {
                   )}
                 </TableCell>
                 <TableCell className="align-top text-muted-foreground">{formatDateCz(item.issueDate)}</TableCell>
-                <TableCell className="align-top text-muted-foreground">{formatDateCz(item.dueDate)}</TableCell>
+                <TableCell
+                  className={cn(
+                    'align-top',
+                    item.status === 'overdue' ? 'font-semibold text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  {formatDateCz(item.dueDate)}
+                </TableCell>
                 <TableCell className="text-right align-top tabular-nums">
-                  <div className="font-semibold">{formatMoney(item.totalWithVat)}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">bez DPH {formatMoney(item.totalWithoutVat)}</div>
+                  <div className="font-semibold" title={`bez DPH ${formatMoney(item.totalWithoutVat)}`}>
+                    {formatMoney(item.totalWithVat)}
+                  </div>
                 </TableCell>
                 <TableCell className="align-top">
                   <StatusBadge status={item.status} />
@@ -358,8 +379,10 @@ export function InvoicesPage() {
             </div>
           </div>
         )}
-      </div>
+      </>
       )}
+
+      </ListCard>
 
       {qrInvoice && (
         <PaymentQrDialog

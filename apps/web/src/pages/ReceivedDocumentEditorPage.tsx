@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FileText, Landmark, Loader2, Paperclip, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { FileText, Landmark, Loader2, MoreHorizontal, Paperclip, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createReceivedDocument,
@@ -13,15 +13,18 @@ import {
   updateReceivedDocument,
   uploadReceivedAttachment,
 } from '../received-documents-api';
-import { searchRegistryCompanies } from '../registry-api';
 import { getSubject } from '../subject-api';
 import { formatDateCz, todayDateInputValue } from '../date-utils';
-import { formatCurrency, formatMoney } from '../lib/format';
+import { formatCurrency, formatDecimalCz, formatMoney } from '../lib/format';
 import { normalizeDecimalInput, roundMoney } from '../features/invoice-editor/editor-state';
 import { RECEIVED_VAT_REGIME_LABELS, REVERSE_CHARGE_CODES, isSelfAssessedRegime } from '../vat-regime';
 import { useConfirm } from '../components/app/confirm-context';
 import { Field } from '../components/app/Field';
-import { RegistryLookup } from '../components/app/RegistryLookup';
+import { AresIcoButton, AresResults } from '../components/app/AresLookup';
+import { aresSuggestion, useAresLookup } from '../components/app/ares-lookup';
+import { DecimalInput } from '../components/app/DecimalInput';
+import { PageHeader } from '../components/app/PageHeader';
+import { SuggestInput } from '../components/app/SuggestInput';
 import type {
   ReceivedDocument,
   ReceivedDocumentAttachment,
@@ -31,6 +34,7 @@ import type {
 } from '../types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -209,6 +213,8 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
   const ready = mode === 'create' ? !subject.isPending : Boolean(loadedDocument);
   const [initializedFor, setInitializedFor] = useState<string | null>(null);
   const initKey = mode === 'create' ? 'create' : (loadedDocument?.id ?? null);
+  const ares = useAresLookup();
+
   if (ready && initKey && initializedFor !== initKey) {
     setInitializedFor(initKey);
     setForm(mode === 'create' ? emptyForm(isVatPayer) : fromDocument(loadedDocument!));
@@ -372,14 +378,31 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
         <span aria-hidden="true">/</span>
         <span className="text-foreground">{mode === 'create' ? 'Nový doklad' : (loadedDocument?.internalNumber ?? '')}</span>
       </nav>
-      <h1 className="m-0 text-2xl font-bold tracking-tight">
-        {mode === 'create' ? 'Nový přijatý doklad' : `Doklad ${loadedDocument?.internalNumber ?? ''}`}
-      </h1>
-      <p className="-mt-4 mb-0 text-sm text-muted-foreground">
-        {mode === 'create'
-          ? 'Interní číslo dokladu (PD + rok + pořadí) se přidělí při uložení.'
-          : `Číslo dokladu dodavatele: ${loadedDocument?.documentNumber ?? ''}`}
-      </p>
+      <PageHeader
+        title={mode === 'create' ? 'Nový přijatý doklad' : `Doklad ${loadedDocument?.internalNumber ?? ''}`}
+        description={
+          mode === 'create'
+            ? 'Interní číslo dokladu (PD + rok + pořadí) se přidělí při uložení.'
+            : `Číslo dokladu dodavatele: ${loadedDocument?.documentNumber ?? ''}`
+        }
+        actions={
+          mode === 'edit' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Další akce" disabled={saving}>
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem variant="destructive" onSelect={() => void onDeleteDocument()}>
+                  <Trash2 />
+                  Smazat doklad
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
+      />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
@@ -388,56 +411,60 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
               <CardTitle>Dodavatel</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <RegistryLookup<RegistryCompanyResult>
-                label="Načíst dodavatele z ARES"
-                placeholder="Najít dodavatele v ARES podle IČO nebo názvu"
-                emptyMessage="Dodavatele jsme v registru nenašli. Vyplňte ho ručně."
-                fallbackQuery={form.supplierIco}
-                search={searchRegistryCompanies}
-                resultKey={(item) => `${item.ico}-${item.name}`}
-                renderResult={(item) => (
-                  <>
-                    <span className="block truncate font-medium">{item.name}</span>
-                    <span className="block truncate text-muted-foreground">IČO {item.ico}</span>
-                  </>
-                )}
-                onSelect={applyCompany}
-              />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
-                <Field id="supplier-name" label="Název" className="sm:col-span-6">
-                  <Input id="supplier-name" value={form.supplierName} onChange={(e) => patch({ supplierName: e.target.value })} />
-                </Field>
-                <Field id="supplier-ico" label="IČO" className="sm:col-span-2">
-                  <Input
-                    id="supplier-ico"
-                    inputMode="numeric"
-                    value={form.supplierIco}
-                    onChange={(e) => patch({ supplierIco: e.target.value.replace(/\s+/g, '') })}
+                <Field
+                  id="supplier-name"
+                  label="Název"
+                  hint="Firmu najdete v ARES podle IČO nebo podle názvu v nabídce."
+                  className="sm:col-span-6"
+                >
+                  <SuggestInput
+                    id="supplier-name"
+                    value={form.supplierName}
+                    onChange={(e) => patch({ supplierName: e.target.value })}
+                    suggestions={[aresSuggestion(form.supplierName)].filter((s) => s !== null)}
+                    onPick={() => ares.byName(form.supplierName)}
                   />
+                </Field>
+                {(ares.results.length > 0 || ares.message) && (
+                  <div className="sm:col-span-6">
+                    <AresResults lookup={ares} onApply={applyCompany} />
+                  </div>
+                )}
+                <Field id="supplier-ico" label="IČO" className="sm:col-span-3">
+                  <div className="flex gap-2">
+                    <Input
+                      id="supplier-ico"
+                      inputMode="numeric"
+                      value={form.supplierIco}
+                      onChange={(e) => patch({ supplierIco: e.target.value.replace(/\s+/g, '') })}
+                    />
+                    <AresIcoButton lookup={ares} ico={form.supplierIco} onApply={applyCompany} />
+                  </div>
                 </Field>
                 <Field
                   id="supplier-vat"
                   label={form.vatRegime === 'eu_goods' || form.vatRegime === 'eu_service' ? 'VAT ID (např. DE123456789)' : 'DIČ'}
-                  className="sm:col-span-2"
+                  className="sm:col-span-3"
                 >
                   <Input id="supplier-vat" value={form.supplierVatId} onChange={(e) => patch({ supplierVatId: e.target.value })} />
                 </Field>
-                <Field id="supplier-country" label="Země" className="sm:col-span-2">
+                <Field id="supplier-street" label="Ulice a číslo" className="sm:col-span-6">
+                  <Input id="supplier-street" value={form.supplierStreet} onChange={(e) => patch({ supplierStreet: e.target.value })} />
+                </Field>
+                <Field id="supplier-city" label="Město" className="sm:col-span-3">
+                  <Input id="supplier-city" value={form.supplierCity} onChange={(e) => patch({ supplierCity: e.target.value })} />
+                </Field>
+                <Field id="supplier-zip" label="PSČ" className="sm:col-span-2">
+                  <Input id="supplier-zip" value={form.supplierPostalCode} onChange={(e) => patch({ supplierPostalCode: e.target.value })} />
+                </Field>
+                <Field id="supplier-country" label="Země" className="sm:col-span-1">
                   <Input
                     id="supplier-country"
                     maxLength={2}
                     value={form.supplierCountryCode}
                     onChange={(e) => patch({ supplierCountryCode: e.target.value.toUpperCase() })}
                   />
-                </Field>
-                <Field id="supplier-street" label="Ulice a číslo" className="sm:col-span-3">
-                  <Input id="supplier-street" value={form.supplierStreet} onChange={(e) => patch({ supplierStreet: e.target.value })} />
-                </Field>
-                <Field id="supplier-city" label="Město" className="sm:col-span-2">
-                  <Input id="supplier-city" value={form.supplierCity} onChange={(e) => patch({ supplierCity: e.target.value })} />
-                </Field>
-                <Field id="supplier-zip" label="PSČ" className="sm:col-span-1">
-                  <Input id="supplier-zip" value={form.supplierPostalCode} onChange={(e) => patch({ supplierPostalCode: e.target.value })} />
                 </Field>
               </div>
             </CardContent>
@@ -447,14 +474,14 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
             <CardHeader>
               <CardTitle>Doklad</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field id="document-number" label="Číslo dokladu dodavatele">
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <Field id="document-number" label="Číslo dokladu dodavatele" className="sm:col-span-2">
                 <Input id="document-number" value={form.documentNumber} onChange={(e) => patch({ documentNumber: e.target.value })} />
               </Field>
-              <Field id="description" label="Předmět" hint="Např. notebook, hosting, účetní služby.">
+              <Field id="description" label="Předmět" hint="Např. notebook, hosting, účetní služby." className="sm:col-span-2">
                 <Input id="description" value={form.description} onChange={(e) => patch({ description: e.target.value })} />
               </Field>
-              <Field id="issue-date" label="Datum vystavení">
+              <Field id="issue-date" label="Vystaveno">
                 <Input id="issue-date" type="date" value={form.issueDate} onChange={(e) => patch({ issueDate: e.target.value })} />
               </Field>
               <Field id="supply-date" label="DUZP">
@@ -474,62 +501,8 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
               <Field id="due-date" label="Splatnost">
                 <Input id="due-date" type="date" value={form.dueDate} onChange={(e) => patch({ dueDate: e.target.value })} />
               </Field>
-              <Field id="currency" label="Měna">
-                <Select
-                  value={form.currency}
-                  onValueChange={(value) => {
-                    patch({ currency: value, exchangeRate: '', exchangeRateSource: '' });
-                    void loadCnbRate(value, form.taxableSupplyDate);
-                  }}
-                >
-                  <SelectTrigger id="currency" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(CURRENCIES.includes(form.currency) ? CURRENCIES : [...CURRENCIES, form.currency]).map((code) => (
-                      <SelectItem key={code} value={code}>
-                        {code}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {foreign && (
-                <Field
-                  id="exchange-rate"
-                  label={`Kurz (Kč za 1 ${form.currency})`}
-                  hint={
-                    form.exchangeRateSource
-                      ? `Kurz ${form.exchangeRateSource}. Podle § 4 odst. 5 ZDPH platí kurz ke dni DUZP.`
-                      : 'Prázdné = při uložení se použije kurz ČNB platný ke dni DUZP (§ 4 odst. 5 ZDPH).'
-                  }
-                >
-                  <div className="flex gap-2">
-                    <Input
-                      id="exchange-rate"
-                      inputMode="decimal"
-                      placeholder="kurz ČNB k DUZP"
-                      value={form.exchangeRate}
-                      onChange={(e) => patch({ exchangeRate: e.target.value, exchangeRateSource: 'zadán ručně' })}
-                      className="text-right tabular-nums"
-                    />
-                    <Button
-                      variant="outline"
-                      disabled={loadingRate || !form.taxableSupplyDate}
-                      onClick={() => void loadCnbRate(form.currency, form.taxableSupplyDate)}
-                    >
-                      {loadingRate ? <Loader2 className="animate-spin" /> : <Landmark />}
-                      Kurz ČNB
-                    </Button>
-                  </div>
-                </Field>
-              )}
               {form.vatRegime === 'domestic_standard' && (
-                <Field
-                  id="deduction-date"
-                  label="Uplatnit odpočet k datu"
-                  hint="Nepovinné – když doklad dorazil později, odpočet se uplatní až v tomto období."
-                >
+                <Field id="deduction-date" label="Odpočet k datu">
                   <Input
                     id="deduction-date"
                     type="date"
@@ -538,6 +511,14 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                   />
                 </Field>
               )}
+              {form.vatRegime === 'domestic_standard' && (
+                <p className="m-0 -mt-2 text-xs text-muted-foreground sm:col-span-4">
+                  Odpočet k datu je nepovinný – když doklad dorazil později, odpočet se uplatní až v tomto období.
+                </p>
+              )}
+              <Field id="note" label="Poznámka" className="sm:col-span-4">
+                <Textarea id="note" rows={2} value={form.note} onChange={(e) => patch({ note: e.target.value })} />
+              </Field>
             </CardContent>
           </Card>
 
@@ -549,8 +530,8 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              {isVatPayer && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
+                {isVatPayer && (
                   <Field id="vat-regime" label="Režim DPH">
                     <Select value={form.vatRegime} onValueChange={(value) => patch({ vatRegime: value as ReceivedVatRegime })}>
                       <SelectTrigger id="vat-regime" className="w-full">
@@ -565,8 +546,60 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                       </SelectContent>
                     </Select>
                   </Field>
-                  {form.vatRegime === 'domestic_reverse_charge' && (
-                    <Field id="rc-code" label="Kód předmětu plnění">
+                )}
+              <Field id="currency" label="Měna">
+                  <Select
+                    value={form.currency}
+                    onValueChange={(value) => {
+                      patch({ currency: value, exchangeRate: '', exchangeRateSource: '' });
+                      void loadCnbRate(value, form.taxableSupplyDate);
+                    }}
+                  >
+                    <SelectTrigger id="currency" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(CURRENCIES.includes(form.currency) ? CURRENCIES : [...CURRENCIES, form.currency]).map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                {foreign && (
+                  <Field
+                    id="exchange-rate"
+                    label={`Kurz (Kč za 1 ${form.currency})`}
+                    className="sm:col-span-2"
+                    hint={
+                      form.exchangeRateSource
+                        ? `Kurz ${form.exchangeRateSource}. Podle § 4 odst. 5 ZDPH platí kurz ke dni DUZP.`
+                        : 'Prázdné = při uložení se použije kurz ČNB platný ke dni DUZP (§ 4 odst. 5 ZDPH).'
+                    }
+                  >
+                    <div className="flex gap-2">
+                      <Input
+                        id="exchange-rate"
+                        inputMode="decimal"
+                        placeholder="kurz ČNB k DUZP"
+                        value={form.exchangeRate}
+                        onChange={(e) => patch({ exchangeRate: e.target.value, exchangeRateSource: 'zadán ručně' })}
+                        className="text-right tabular-nums"
+                      />
+                      <Button
+                        variant="outline"
+                        disabled={loadingRate || !form.taxableSupplyDate}
+                        onClick={() => void loadCnbRate(form.currency, form.taxableSupplyDate)}
+                      >
+                        {loadingRate ? <Loader2 className="animate-spin" /> : <Landmark />}
+                        Kurz ČNB
+                      </Button>
+                    </div>
+                  </Field>
+                )}
+                {isVatPayer && form.vatRegime === 'domestic_reverse_charge' && (
+                    <Field id="rc-code" label="Kód předmětu plnění" className="sm:col-span-2">
                       <Select value={form.reverseChargeCode} onValueChange={(value) => patch({ reverseChargeCode: value })}>
                         <SelectTrigger id="rc-code" className="w-full">
                           <SelectValue placeholder="Vyberte kód…" />
@@ -581,8 +614,7 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                       </Select>
                     </Field>
                   )}
-                </div>
-              )}
+              </div>
 
               <div className="hidden grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)_36px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
                 <span>Sazba</span>
@@ -590,6 +622,7 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                 <span className="text-right">
                   {selfAssessed ? 'DPH (dopočteno)' : 'DPH z dokladu'}
                   {foreign ? ` (${form.currency})` : ''}
+                  {!selfAssessed && <span className="font-normal"> (prázdné se dopočítá)</span>}
                 </span>
                 <span />
               </div>
@@ -605,22 +638,18 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                       {!selfAssessed && <SelectItem value="0">0 %</SelectItem>}
                     </SelectContent>
                   </Select>
-                  <Input
+                  <DecimalInput
                     aria-label={`Základ daně řádku ${index + 1}`}
-                    inputMode="decimal"
                     placeholder="0,00"
                     value={line.base}
-                    onChange={(e) => updateLine(index, { base: e.target.value })}
-                    className="text-right tabular-nums"
+                    onValueChange={(value) => updateLine(index, { base: value })}
                   />
-                  <Input
+                  <DecimalInput
                     aria-label={`DPH řádku ${index + 1}`}
-                    inputMode="decimal"
                     disabled={selfAssessed}
-                    placeholder={lineVat({ ...line, vat: '' }, selfAssessed).toFixed(2).replace('.', ',')}
-                    value={selfAssessed ? lineVat(line, true).toFixed(2).replace('.', ',') : line.vat}
-                    onChange={(e) => updateLine(index, { vat: e.target.value })}
-                    className="text-right tabular-nums"
+                    placeholder={formatDecimalCz(String(lineVat({ ...line, vat: '' }, selfAssessed)))}
+                    value={selfAssessed ? String(lineVat(line, true)) : line.vat}
+                    onValueChange={(value) => updateLine(index, { vat: value })}
                   />
                   {form.lines.length > 1 ? (
                     <Button
@@ -636,7 +665,7 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                   )}
                 </div>
               ))}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
                 <Button
                   variant="outline"
                   size="sm"
@@ -645,9 +674,6 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                   <Plus />
                   Přidat sazbu
                 </Button>
-                {!selfAssessed && (
-                  <span className="text-xs text-muted-foreground">Prázdné DPH se dopočítá ze základu.</span>
-                )}
               </div>
             </CardContent>
           </Card>
@@ -734,14 +760,6 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Poznámka</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Textarea rows={3} aria-label="Poznámka" value={form.note} onChange={(e) => patch({ note: e.target.value })} />
-            </CardContent>
-          </Card>
         </div>
 
         <Card className="lg:sticky lg:top-6">
@@ -794,12 +812,6 @@ export function ReceivedDocumentEditorPage({ mode }: { mode: 'create' | 'edit' }
                 {saving ? <Loader2 className="animate-spin" /> : <Save />}
                 {mode === 'create' ? 'Uložit doklad' : 'Uložit změny'}
               </Button>
-              {mode === 'edit' && (
-                <Button variant="outline" className="text-destructive" disabled={saving} onClick={() => void onDeleteDocument()}>
-                  <Trash2 />
-                  Smazat doklad
-                </Button>
-              )}
               <Button variant="ghost" disabled={saving} onClick={() => navigate(backHref)}>
                 Zrušit
               </Button>

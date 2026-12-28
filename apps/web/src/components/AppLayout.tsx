@@ -103,7 +103,6 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
       <aside
-       
         className="flex flex-col border-b border-sidebar-border bg-sidebar lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0"
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-5 lg:pt-5 lg:pb-4">
@@ -139,6 +138,9 @@ export function AppLayout() {
           ))}
 
           <div className="mt-auto flex flex-col gap-0.5">
+            <span className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              Nastavení
+            </span>
             {SETTINGS_ITEMS.map((item) => (
               <SidebarLink key={item.to} item={item} onNavigate={closeMobile} />
             ))}

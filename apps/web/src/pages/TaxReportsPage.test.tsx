@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { defaultPeriod } from '../features/tax/tax-period';
 import { ControlStatementPreview } from './TaxReportsPage';
 
 const zero = { base12: '0.00', vat12: '0.00' };
@@ -56,5 +57,19 @@ describe('ControlStatementPreview', () => {
       <ControlStatementPreview summary={{ a1: [], a2: [], a4: [], a5: null, b1: [], b2: [], b3: null }} />,
     );
     expect(html).toContain('V období nejsou žádné doklady.');
+  });
+});
+
+describe('defaultPeriod', () => {
+  it('picks the period with the nearest filing deadline that has not passed', () => {
+    // 28. 12. 2026: lhůta za Q3 (25. 10.) prošla, Q4 se podává do 25. 1. 2027.
+    expect(defaultPeriod('quarter', new Date(2026, 11, 28))).toEqual({ periodType: 'quarter', year: 2026, value: 4 });
+    expect(defaultPeriod('month', new Date(2026, 11, 28))).toEqual({ periodType: 'month', year: 2026, value: 12 });
+  });
+
+  it('keeps the previous period until its deadline', () => {
+    expect(defaultPeriod('quarter', new Date(2027, 0, 25))).toEqual({ periodType: 'quarter', year: 2026, value: 4 });
+    expect(defaultPeriod('quarter', new Date(2027, 0, 26))).toEqual({ periodType: 'quarter', year: 2027, value: 1 });
+    expect(defaultPeriod('month', new Date(2027, 0, 10))).toEqual({ periodType: 'month', year: 2026, value: 12 });
   });
 });

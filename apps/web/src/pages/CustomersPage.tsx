@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { MoreHorizontal, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { createCustomer, CUSTOMERS_QUERY_KEY, deleteCustomer, listCustomers, updateCustomer } from '../catalog-api';
 import { formatDateCz } from '../date-utils';
-import { matchesSearch } from '../lib/format';
+import { matchesSearch, pluralCz } from '../lib/format';
+import { ListCard, ListEmpty, ListSearch } from '../components/app/ListCard';
 import { useConfirm } from '../components/app/confirm-context';
 import { PageHeader } from '../components/app/PageHeader';
 import { CustomerSection, type CustomerFields } from '../features/invoice-editor/CustomerSection';
@@ -12,7 +13,6 @@ import type { Customer } from '../types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const EMPTY: CustomerFields = {
@@ -115,33 +115,29 @@ export function CustomersPage() {
         }
       />
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input
-          type="search"
-          aria-label="Hledat"
-          placeholder="Hledat název, IČO, město…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-72 max-w-full bg-card pl-9"
-        />
-      </div>
-
       {query.isError && (
         <p className="m-0 text-sm text-destructive">
           {query.error instanceof Error ? query.error.message : 'Načtení adresáře selhalo'}
         </p>
       )}
 
-      {query.data && items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center">
-          <Users className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="m-0 text-muted-foreground">
-            {search ? 'Pro zadané hledání nebyl nalezen žádný zákazník.' : 'Adresář je zatím prázdný. Zákazníci se přidají sami s první vystavenou fakturou.'}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
+      <ListCard
+        toolbarStart={
+          query.data && (
+            <span className="text-sm text-muted-foreground">
+              {pluralCz(items.length, 'zákazník', 'zákazníci', 'zákazníků')}
+            </span>
+          )
+        }
+        toolbarEnd={<ListSearch value={search} onChange={setSearch} placeholder="Hledat název, IČO, město…" />}
+      >
+        {query.data && items.length === 0 ? (
+          <ListEmpty icon={<Users className="size-8 text-muted-foreground" aria-hidden="true" />}>
+            {search
+              ? 'Pro zadané hledání nebyl nalezen žádný zákazník.'
+              : 'Adresář je zatím prázdný. Zákazníci se přidají sami s první vystavenou fakturou.'}
+          </ListEmpty>
+        ) : (
           <Table className="min-w-[640px]">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -174,7 +170,7 @@ export function CustomersPage() {
                     </button>
                   </TableCell>
                   <TableCell className="align-top text-muted-foreground tabular-nums">
-                    {customer.ico ?? '–'}
+                    {customer.ico}
                     {customer.dic && <div className="text-[13px]">{customer.dic}</div>}
                   </TableCell>
                   <TableCell className="align-top text-muted-foreground">
@@ -208,8 +204,8 @@ export function CustomersPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
-      )}
+        )}
+      </ListCard>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="sm:max-w-xl">

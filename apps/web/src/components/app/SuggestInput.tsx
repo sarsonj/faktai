@@ -81,7 +81,7 @@ export function SuggestInput<T>({ suggestions, onPick, heading, className, ...in
         <div
           id={listId}
           role="listbox"
-          className="absolute top-full right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+          className="absolute top-full left-0 z-30 mt-1 w-max max-w-[min(26rem,90vw)] min-w-full max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {heading && <div className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{heading}</div>}
           {suggestions.map((item, index) => (
