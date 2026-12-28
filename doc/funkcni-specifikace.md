@@ -804,6 +804,8 @@ Sekundární obrazovky:
 3. `Onboarding subjektu`
 4. `Landing page`
 
+Landing page (CR-0068): papírové pozadí, nadpisy patkovým písmem. Hero s jedním hlavním tlačítkem a ukázkovou fakturou s QR kódem. Pod ním očíslovaný seznam funkcí „Co za tebe udělá“, sekce „Pro koho to je“ a tmavá patička s výzvou k založení účtu. Bez generovaných ilustrací.
+
 ### 6.4 Routy a URL mapování
 1. `/` -> veřejná landing page projektu.
 2. `/onboarding/start` -> onboarding start (registrace + navázání na onboarding subjektu).

@@ -84,3 +84,4 @@
 | `CR-0065` | Číslování dokladů bez děr a interní číslo přijatých dokladů | `Implementováno` | `Must` |
 | `CR-0066` | Adresář zákazníků | `Implementováno` | `Should` |
 | `CR-0067` | Katalog produktů | `Implementováno` | `Should` |
+| `CR-0068` | Nová homepage (varianta A „Papír a čísla“) | `Implementováno` | `Could` |
