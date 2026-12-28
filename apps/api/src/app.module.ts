@@ -13,6 +13,8 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
 import { RegistryModule } from './registry/registry.module';
 import { ReceivedDocumentModule } from './received-document/received-document.module';
 import { ExchangeRateModule } from './exchange-rate/exchange-rate.module';
+import { CustomerModule } from './customer/customer.module';
+import { ProductModule } from './product/product.module';
 import { THROTTLER_OPTIONS } from './common/throttling';
 import { DatabaseBackupService } from './storage/database-backup.service';
 
@@ -28,6 +30,8 @@ import { DatabaseBackupService } from './storage/database-backup.service';
     TaxReportsModule,
     ReceivedDocumentModule,
     ExchangeRateModule,
+    CustomerModule,
+    ProductModule,
   ],
   controllers: [AppController],
   providers: [

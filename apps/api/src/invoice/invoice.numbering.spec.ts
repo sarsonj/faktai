@@ -17,6 +17,11 @@ describe('InvoiceService numbering', () => {
       update: jest.fn(),
     },
     invoiceNumberSequence: { upsert: jest.fn() },
+    customer: {
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
   };
   const prisma = {
     subject: { findUnique: jest.fn() },
@@ -91,7 +96,13 @@ describe('InvoiceService numbering', () => {
       variableSymbol: '',
       issueDate: new Date('2026-12-05T00:00:00.000Z'),
       taxClassification: null,
+      customerName: 'Acme',
+      customerIco: null,
       customerDic: null,
+      customerStreet: 'Ulice 1',
+      customerCity: 'Praha',
+      customerPostalCode: '11000',
+      customerCountryCode: 'CZ',
       reverseChargeCode: null,
       items: [{ vatRate: 0 }],
     });
@@ -108,6 +119,12 @@ describe('InvoiceService numbering', () => {
     expect(data.variableSymbol).toBe('2026000004');
     expect(tx.invoiceNumberSequence.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ update: { currentValue: 4 } }),
+    );
+    // Odběratel se při vystavení uloží do adresáře (CR-0066).
+    expect(tx.customer.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ name: 'Acme', subjectId: 'subject-1' }),
+      }),
     );
   });
 

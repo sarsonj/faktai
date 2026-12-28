@@ -1103,6 +1103,23 @@ Pravidla:
     - Do přiznání a kontrolního hlášení jdou vždy částky v Kč. Daň u plnění, kde ji přiznává příjemce (přenesení, EU), se počítá z přepočteného základu v Kč.
     - Seznam a souhrn dokladu ukazují i částku k úhradě v měně dokladu.
 
+## 7c. Adresář zákazníků (CR-0066)
+1. Stránka `Zákazníci` (`/customers`, sekce menu `Adresář`) zobrazuje uložené odběratele: název, IČO / DIČ, adresu a datum poslední fakturace. Naposledy fakturovaní jsou nahoře, hledá se podle názvu, IČO, DIČ a města (bez ohledu na diakritiku).
+2. Zákazníka lze přidat a upravit v dialogu (včetně vyhledání v ARES) a smazat. Smazání se vystavených faktur netýká, ty mají vlastní kopii údajů.
+3. **Automatické plnění:** při vystavení faktury se odběratel uloží do adresáře. Pokud už v adresáři je, jeho údaje se aktualizují podle faktury.
+   - Shoda se hledá podle IČO, u odběratele bez IČO podle názvu (bez ohledu na velikost písmen a diakritiku).
+   - Starší faktura (vystavená zpětně) údaje z novější nepřepisuje.
+   - Koncepty se do adresáře neukládají.
+4. Při nasazení se adresář naplní z dosud vystavených faktur (jeden záznam na IČO, resp. název; údaje z poslední faktury).
+5. V editoru faktury nabízí pole `Název / jméno` při psaní odběratele z adresáře (prázdné pole nabídne naposledy fakturované). Výběrem se vyplní všechny údaje odběratele.
+6. Dva zákazníci se stejným IČO (nebo bez IČO se stejným názvem) v adresáři být nemohou.
+
+## 7d. Produkty (CR-0067)
+1. Stránka `Produkty` (`/products`, sekce menu `Adresář`) eviduje opakovaně fakturované položky: název (= popis položky na faktuře), jednotka, cena za jednotku (bez DPH) a sazba DPH (jen u plátce).
+2. Produkt lze přidat, upravit a smazat. Smazání se vystavených faktur netýká.
+3. V editoru faktury nabízí pole popisu položky při psaní odpovídající produkty. Výběr doplní popis, jednotku, cenu a u plátce DPH i sazbu; množství zůstává.
+4. Položku faktury, která v katalogu ještě není, lze uložit jako produkt ikonou záložky vedle popisu.
+
 ## 8. Řízení změn (Change Request)
 
 ### 8.1 Cíl

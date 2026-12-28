@@ -306,3 +306,46 @@ export type ReceivedDocumentListResponse = {
   year: number;
   availableYears: number[];
 };
+
+/** Odběratel v adresáři (CR-0066). */
+export type Customer = {
+  id: string;
+  name: string;
+  ico: string | null;
+  dic: string | null;
+  street: string;
+  city: string;
+  postalCode: string;
+  countryCode: string;
+  lastInvoicedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomerInput = {
+  name: string;
+  ico?: string;
+  dic?: string;
+  street: string;
+  city: string;
+  postalCode: string;
+  countryCode: string;
+};
+
+/** Produkt / služba v katalogu (CR-0067). */
+export type Product = {
+  id: string;
+  name: string;
+  unit: string;
+  unitPrice: string;
+  vatRate: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProductInput = {
+  name: string;
+  unit: string;
+  unitPrice: string;
+  vatRate: number;
+};

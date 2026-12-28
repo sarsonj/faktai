@@ -8,7 +8,9 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  Package,
   Settings,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +35,13 @@ const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { to: '/invoices', label: 'Vydané faktury', icon: FileText },
       { to: '/received', label: 'Přijaté doklady', icon: Inbox },
+    ],
+  },
+  {
+    title: 'Adresář',
+    items: [
+      { to: '/customers', label: 'Zákazníci', icon: Users },
+      { to: '/products', label: 'Produkty', icon: Package },
     ],
   },
   {

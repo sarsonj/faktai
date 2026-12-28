@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { syncCustomerFromInvoice } from '../customer/domain/customer-sync';
 import { Prisma, Subject, TaxClassification } from '@prisma/client';
 import QRCode, { toString as renderQrCode } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
@@ -734,6 +735,21 @@ export class InvoiceService {
               supplierSnapshot: buildSupplierSnapshot(subject),
             },
           });
+          // Odběratel se uloží / aktualizuje v adresáři (CR-0066).
+          await syncCustomerFromInvoice(
+            tx,
+            subject.id,
+            {
+              name: current.customerName,
+              ico: current.customerIco,
+              dic: current.customerDic,
+              street: current.customerStreet,
+              city: current.customerCity,
+              postalCode: current.customerPostalCode,
+              countryCode: current.customerCountryCode,
+            },
+            current.issueDate,
+          );
         });
         return this.getInvoiceDetail(userId, invoiceId);
       } catch (error) {

@@ -1,10 +1,17 @@
-import { Plus, Trash2 } from 'lucide-react';
-import { formatMoney } from '../../lib/format';
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookmarkPlus, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { createProduct, listProducts, PRODUCTS_QUERY_KEY } from '../../catalog-api';
+import { formatMoney, matchesSearch, normalizeSearchText } from '../../lib/format';
+import type { Product } from '../../types';
+import { SuggestInput, type Suggestion } from '../../components/app/SuggestInput';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { calculateLine, type EditorItemState } from './editor-state';
+import { calculateLine, normalizeDecimalInput, type EditorItemState } from './editor-state';
 
 // Druhý řádek položky: množství, jednotka, cena, DPH, celkem, odebrat.
 const GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[88px_80px_minmax(0,1fr)_96px_minmax(0,1fr)_36px] sm:items-center';
@@ -24,6 +31,47 @@ export function ItemsSection({
   onAdd: () => void;
   onRemove: (index: number) => void;
 }) {
+  const queryClient = useQueryClient();
+  const productsQuery = useQuery({ queryKey: PRODUCTS_QUERY_KEY, queryFn: listProducts, enabled: !readOnly });
+  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  const productNames = useMemo(() => new Set(products.map((product) => normalizeSearchText(product.name))), [products]);
+
+  // Nabídka z katalogu (CR-0067) podle rozepsaného popisu.
+  const suggestionsFor = (description: string): Suggestion<Product>[] => {
+    const matches = products.filter((product) => matchesSearch([product.name], description));
+    if (matches.length === 1 && normalizeSearchText(matches[0].name) === normalizeSearchText(description)) return [];
+    return matches.slice(0, 8).map((product) => ({
+      key: product.id,
+      value: product,
+      label: product.name,
+      detail: `${formatMoney(product.unitPrice)} / ${product.unit}`,
+    }));
+  };
+
+  const applyProduct = (index: number, product: Product) => {
+    onChange(index, {
+      description: product.name,
+      unit: product.unit,
+      unitPrice: product.unitPrice,
+      ...(vatCharged ? { vatRate: product.vatRate } : {}),
+    });
+  };
+
+  const saveAsProduct = async (item: EditorItemState) => {
+    try {
+      await createProduct({
+        name: item.description.trim(),
+        unit: item.unit.trim() || 'ks',
+        unitPrice: normalizeDecimalInput(item.unitPrice) || '0',
+        vatRate: item.vatRate,
+      });
+      await queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
+      toast.success(`„${item.description.trim()}“ je uložená v produktech.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Uložení produktu selhalo.');
+    }
+  };
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
@@ -50,13 +98,38 @@ export function ItemsSection({
           const n = index + 1;
           return (
             <div key={index} className={`flex flex-col gap-2 ${index > 0 ? 'border-t pt-3' : ''}`}>
-              <Input
-                aria-label={`Popis položky ${n}`}
-                placeholder={`Popis položky ${n}`}
-                disabled={readOnly}
-                value={item.description}
-                onChange={(event) => onChange(index, { description: event.target.value })}
-              />
+              <div className="flex gap-2">
+                <div className="min-w-0 flex-1">
+                  <SuggestInput
+                    aria-label={`Popis položky ${n}`}
+                    placeholder={readOnly ? undefined : `Popis položky ${n} – nebo vyberte z produktů`}
+                    disabled={readOnly}
+                    value={item.description}
+                    onChange={(event) => onChange(index, { description: event.target.value })}
+                    suggestions={readOnly ? [] : suggestionsFor(item.description)}
+                    onPick={(product) => applyProduct(index, product)}
+                    heading="Produkty"
+                  />
+                </div>
+                {!readOnly &&
+                  item.description.trim() !== '' &&
+                  !productNames.has(normalizeSearchText(item.description)) && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Uložit položku ${n} do produktů`}
+                          onClick={() => void saveAsProduct(item)}
+                        >
+                          <BookmarkPlus />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Uložit do produktů</TooltipContent>
+                    </Tooltip>
+                  )}
+              </div>
               <div className={GRID}>
               <Input
                 aria-label={`Množství položky ${n}`}

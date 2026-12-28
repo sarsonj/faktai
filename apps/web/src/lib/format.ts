@@ -18,3 +18,20 @@ export function formatCurrency(value: string | number, currency: string): string
     return `${(Number.isFinite(number) ? number : 0).toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
   }
 }
+
+/** Text pro hledání: malá písmena, bez diakritiky („Český“ ~ „cesky“). */
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('cs')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Obsahuje některé z polí hledaný výraz? Prázdný výraz odpovídá všemu. */
+export function matchesSearch(fields: Array<string | null | undefined>, query: string): boolean {
+  const needle = normalizeSearchText(query);
+  if (!needle) return true;
+  return fields.some((field) => !!field && normalizeSearchText(field).includes(needle));
+}

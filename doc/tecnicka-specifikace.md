@@ -438,6 +438,17 @@ Datový model: `ReceivedDocument` (`internalNumber` – interní číslo `PD` + 
 Doména: `received-document/domain/received-calculation.ts` (výpočet, validace podle režimu), `tax/vat-id.ts` (VAT ID z EU).
 Úložiště: `storage/attachment-storage.service.ts`; `ATTACHMENTS_DIR` (výchozí `./storage/attachments`, v Docker image `/data/attachments`, v CapRoveru persistent directory `/data`).
 
+### 5.4.2 Customers a products (CR-0066, CR-0067)
+1. `GET /customers?q=`, `POST /customers`, `GET /customers/:id`, `PATCH /customers/:id`, `DELETE /customers/:id`.
+   - Duplicita (stejné IČO, bez IČO stejný normalizovaný název) → `409`.
+   - Seznam není stránkovaný (adresář je malý); řazení podle `lastInvoicedAt` sestupně, pak podle názvu.
+2. `GET /products?q=`, `POST /products`, `GET /products/:id`, `PATCH /products/:id`, `DELETE /products/:id`.
+   - `unitPrice` je text s nejvýše 2 desetinnými místy (akceptuje i desetinnou čárku), výchozí `unit` = `ks`, `vatRate` = 21.
+3. `POST /invoices/:id/issue` v téže transakci volá `syncCustomerFromInvoice` (`customer/domain/customer-sync.ts`): najde odběratele podle IČO, jinak podle `normalizeSearchText(name)`, a založí ho nebo aktualizuje (jen pokud faktura není starší než `lastInvoicedAt`).
+4. Migrace `20261228120000_customers_products` založí tabulky `Customer` a `Product` a naplní `Customer` z vystavených faktur (okno `ROW_NUMBER` podle IČO, resp. `TRIM(name)`; údaje z poslední faktury).
+
+Datový model: `Customer` (`name`, `ico`, `dic`, adresa, `countryCode`, `lastInvoicedAt`), `Product` (`name`, `unit`, `unitPrice`, `vatRate`); oba patří subjektu (`onDelete: Cascade`).
+
 ### 5.5 Tax reports (Scope 5)
 1. `POST /tax-reports/preview`
 2. `POST /tax-reports/export`

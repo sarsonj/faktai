@@ -113,6 +113,8 @@ model Subject {
   numberSequences            InvoiceNumberSequence[]
   taxReportRuns              TaxReportRun[]
   receivedDocuments          ReceivedDocument[]
+  customers                  Customer[]
+  products                   Product[]
 }
 
 model Invoice {
@@ -348,4 +350,40 @@ model ReceivedDocumentAttachment {
   document    ReceivedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@index([documentId])
+}
+
+/// Adresář odběratelů (CR-0066). Plní se ručně i automaticky při vystavení faktury.
+model Customer {
+  id             String    @id @default(uuid())
+  subjectId      String
+  name           String
+  ico            String?
+  dic            String?
+  street         String
+  city           String
+  postalCode     String
+  countryCode    String    @default("CZ")
+  /// Datum vystavení poslední faktury tomuto odběrateli; null = zatím nefakturován.
+  lastInvoicedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  subject        Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId, ico])
+}
+
+/// Katalog produktů a služeb pro rychlé zadání položek faktury (CR-0067).
+model Product {
+  id        String   @id @default(uuid())
+  subjectId String
+  /// Název = popis položky na faktuře.
+  name      String
+  unit      String   @default("ks")
+  unitPrice Decimal
+  vatRate   Int      @default(21)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId])
 }

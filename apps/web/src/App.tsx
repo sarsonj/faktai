@@ -19,6 +19,8 @@ import { SettingsApiKeyPage } from './pages/SettingsApiKeyPage';
 import { ReceivedDocumentEditorPage } from './pages/ReceivedDocumentEditorPage';
 import { ReceivedDocumentsPage } from './pages/ReceivedDocumentsPage';
 import { TaxReportsPage } from './pages/TaxReportsPage';
+import { CustomersPage } from './pages/CustomersPage';
+import { ProductsPage } from './pages/ProductsPage';
 
 function ScrollToTopOnNavigate() {
   const { pathname } = useLocation();
@@ -66,6 +68,8 @@ function App() {
           <Route path="/received" element={<ReceivedDocumentsPage />} />
           <Route path="/received/new" element={<ReceivedDocumentEditorPage mode="create" />} />
           <Route path="/received/:documentId" element={<ReceivedDocumentEditorPage mode="edit" />} />
+          <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/products" element={<ProductsPage />} />
           <Route path="/settings/subject" element={<SettingsSubjectPage />} />
           <Route path="/settings/api" element={<SettingsApiKeyPage />} />
           <Route path="/tax-reports" element={<TaxReportsPage />} />

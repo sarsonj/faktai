@@ -82,3 +82,5 @@
 | `CR-0063` | Náhled kontrolního hlášení včetně přijatých dokladů | `Implementováno` | `Should` |
 | `CR-0064` | Přijaté doklady v cizí měně s kurzem ČNB | `Implementováno` | `Should` |
 | `CR-0065` | Číslování dokladů bez děr a interní číslo přijatých dokladů | `Implementováno` | `Must` |
+| `CR-0066` | Adresář zákazníků | `Implementováno` | `Should` |
+| `CR-0067` | Katalog produktů | `Implementováno` | `Should` |
