@@ -161,6 +161,13 @@ export type InvoiceDetail = {
   supplierBankAccountNumber: string;
   supplierBankCode: string;
   supplierIsVatPayer: boolean;
+  /** Platba z banky, která fakturu uhradila (CR-0070). */
+  bankPayment: {
+    date: string;
+    counterAccount: string | null;
+    counterName: string | null;
+    matchedBy: 'auto' | 'confirmed' | null;
+  } | null;
   items: InvoiceItem[];
 };
 

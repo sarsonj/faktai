@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, Download, Eye, FilePlus2, MoreHorizontal, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { deleteInvoice, downloadInvoicePdf, listInvoices } from '../invoice-api';
+import { BankNotice } from '../features/bank/BankNotice';
 import { PaymentQrDialog } from '../features/invoice-payment/PaymentQrDialog';
 import { formatDateCz } from '../date-utils';
 import { formatMoney } from '../lib/format';
@@ -153,6 +154,8 @@ export function InvoicesPage() {
       />
 
       {error && <p className="m-0 text-sm text-destructive">{error}</p>}
+
+      <BankNotice />
 
       <ListCard
         toolbarStart={

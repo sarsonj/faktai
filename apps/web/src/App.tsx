@@ -21,6 +21,8 @@ import { ReceivedDocumentsPage } from './pages/ReceivedDocumentsPage';
 import { TaxReportsPage } from './pages/TaxReportsPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { ProductsPage } from './pages/ProductsPage';
+import { BankPaymentsPage } from './pages/BankPaymentsPage';
+import { SettingsBankPage } from './pages/SettingsBankPage';
 
 function ScrollToTopOnNavigate() {
   const { pathname } = useLocation();
@@ -62,6 +64,7 @@ function App() {
         >
           <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/invoices/new" element={<InvoiceEditorPage mode="create" />} />
+          <Route path="/invoices/payments" element={<BankPaymentsPage />} />
           <Route path="/invoices/:invoiceId" element={<InvoiceDetailPage />} />
           <Route path="/invoices/:invoiceId/edit" element={<InvoiceEditorPage mode="edit" />} />
           <Route path="/invoices/:invoiceId/copy" element={<InvoiceCopyPage />} />
@@ -71,6 +74,7 @@ function App() {
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/settings/subject" element={<SettingsSubjectPage />} />
+          <Route path="/settings/bank" element={<SettingsBankPage />} />
           <Route path="/settings/api" element={<SettingsApiKeyPage />} />
           <Route path="/tax-reports" element={<TaxReportsPage />} />
         </Route>

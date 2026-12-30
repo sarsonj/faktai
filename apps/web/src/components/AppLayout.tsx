@@ -6,6 +6,7 @@ import {
   FileText,
   Inbox,
   KeyRound,
+  Landmark,
   LogOut,
   Menu,
   Package,
@@ -52,6 +53,7 @@ const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
 
 const SETTINGS_ITEMS: NavItem[] = [
   { to: '/settings/subject', label: 'Nastavení subjektu', icon: Settings },
+  { to: '/settings/bank', label: 'Banka', icon: Landmark },
   { to: '/settings/api', label: 'API klíč', icon: KeyRound },
 ];
 

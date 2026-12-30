@@ -207,7 +207,7 @@ export function InvoiceDetailPage() {
     if (
       !(await confirm({
         title: 'Označit jako neuhrazenou?',
-        description: 'Datum úhrady se odstraní.',
+        description: 'Datum úhrady se odstraní. Platby z banky se k faktuře budou už jen nabízet k potvrzení.',
         confirmLabel: 'Označit jako neuhrazenou',
       }))
     ) {
@@ -437,7 +437,18 @@ export function InvoiceDetailPage() {
                 <DetailRow label="Vystaveno">{formatDateCz(invoice.issueDate)}</DetailRow>
                 <DetailRow label="DUZP">{formatDateCz(invoice.taxableSupplyDate)}</DetailRow>
                 <DetailRow label="Splatnost">{formatDateCz(invoice.dueDate)}</DetailRow>
-                {invoice.paidAt && <DetailRow label="Uhrazeno">{formatDateCz(invoice.paidAt)}</DetailRow>}
+                {invoice.paidAt && (
+                  <DetailRow label="Uhrazeno">
+                    {formatDateCz(invoice.paidAt)}
+                    {invoice.bankPayment && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {['platba z Fio', invoice.bankPayment.counterAccount].filter(Boolean).join(', ')}
+                        {' – '}
+                        {invoice.bankPayment.matchedBy === 'auto' ? 'spárováno automaticky' : 'potvrzeno ručně'}
+                      </span>
+                    )}
+                  </DetailRow>
+                )}
                 <DetailRow label="Variabilní symbol">{invoice.variableSymbol}</DetailRow>
                 <DetailRow label="Účet">{formatSupplierBankAccount(invoice)}</DetailRow>
                 {showVat && invoice.taxClassification && (
