@@ -99,9 +99,9 @@ describe('FioClient', () => {
     const error = await load().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(FioError);
     expect((error as FioError).kind).toBe(kind);
-    expect(JSON.stringify(error) + String((error as Error).stack)).not.toContain(
-      TOKEN,
-    );
+    expect(
+      JSON.stringify(error) + String((error as Error).stack),
+    ).not.toContain(TOKEN);
   });
 
   it('hides the original network error', async () => {

@@ -1,4 +1,5 @@
 import {
+  BankPayment,
   Invoice,
   InvoiceItem,
   InvoiceStatus,
@@ -6,6 +7,7 @@ import {
   Subject,
   TaxClassification,
 } from '@prisma/client';
+import { payerKey } from '../bank/domain/match-payments';
 import { todayDateOnly } from '../utils/date-only';
 import { resolveSupplierSnapshot } from './domain/supplier-snapshot';
 
@@ -69,6 +71,13 @@ export type InvoiceDetail = {
   supplierBankAccountNumber: string;
   supplierBankCode: string;
   supplierIsVatPayer: boolean;
+  /** Platba z banky, která fakturu uhradila (CR-0070); null = ručně nebo neuhrazeno. */
+  bankPayment: {
+    date: string;
+    counterAccount: string | null;
+    counterName: string | null;
+    matchedBy: 'auto' | 'confirmed' | null;
+  } | null;
   items: InvoiceDetailItem[];
 };
 
@@ -111,7 +120,11 @@ export function mapDetailItem(item: InvoiceItem): InvoiceDetailItem {
 }
 
 export function mapDetail(
-  row: Invoice & { items: InvoiceItem[]; subject: Subject },
+  row: Invoice & {
+    items: InvoiceItem[];
+    subject: Subject;
+    bankPayment?: BankPayment | null;
+  },
 ): InvoiceDetail {
   const supplier = resolveSupplierSnapshot(row);
 
@@ -143,6 +156,17 @@ export function mapDetail(
     supplierBankAccountNumber: supplier.bankAccountNumber,
     supplierBankCode: supplier.bankCode,
     supplierIsVatPayer: supplier.isVatPayer,
+    bankPayment: row.bankPayment
+      ? {
+          date: row.bankPayment.date.toISOString(),
+          counterAccount: payerKey(
+            row.bankPayment.counterAccount,
+            row.bankPayment.counterBank,
+          ),
+          counterName: row.bankPayment.counterName,
+          matchedBy: row.bankPayment.matchedBy,
+        }
+      : null,
     items: row.items
       .sort((a, b) => a.position - b.position)
       .map((item) => mapDetailItem(item)),

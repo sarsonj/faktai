@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { parseFioStatement, type FioStatement } from './parse-statement';
 
 export type FioErrorKind =
-  'token' | 'rate_limit' | 'history' | 'unavailable' | 'format';
+  | 'token'
+  | 'rate_limit'
+  | 'history'
+  | 'unavailable'
+  | 'format';
 
 const MESSAGES: Record<FioErrorKind, string> = {
   token: 'Token neplatí.',

@@ -4,6 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  rejectLinkedPayment,
+  removeUnusedPayment,
+} from '../bank/domain/release-payment';
 import { syncCustomerFromInvoice } from '../customer/domain/customer-sync';
 import { Prisma, Subject, TaxClassification } from '@prisma/client';
 import QRCode, { toString as renderQrCode } from 'qrcode';
@@ -238,6 +242,7 @@ export class InvoiceService {
           orderBy: { position: 'asc' },
         },
         subject: true,
+        bankPayment: true,
       },
     });
 
@@ -817,12 +822,19 @@ export class InvoiceService {
       throw new ConflictException('Only paid invoice can be marked as unpaid');
     }
 
-    await this.prisma.invoice.update({
-      where: { id: current.id },
-      data: {
-        status: 'issued',
-        paidAt: null,
-      },
+    // Fakturu už žádná platba neuhradí sama, jen se navrhne (CR-0070).
+    await this.prisma.$transaction(async (tx) => {
+      await rejectLinkedPayment(tx, current);
+      await tx.invoice.update({
+        where: { id: current.id },
+        data: {
+          status: 'issued',
+          paidAt: null,
+          bankPaymentId: null,
+          autoMatchDisabled: true,
+        },
+      });
+      await removeUnusedPayment(tx, current.bankPaymentId);
     });
 
     return this.getInvoiceDetail(userId, invoiceId);
@@ -1022,10 +1034,13 @@ export class InvoiceService {
       }
     }
 
-    await this.prisma.invoice.delete({
-      where: {
-        id: current.id,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.invoice.delete({
+        where: {
+          id: current.id,
+        },
+      });
+      await removeUnusedPayment(tx, current.bankPaymentId);
     });
   }
 }

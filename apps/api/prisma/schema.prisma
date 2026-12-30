@@ -115,18 +115,22 @@ model Subject {
   receivedDocuments          ReceivedDocument[]
   customers                  Customer[]
   products                   Product[]
+  bankConnection             BankConnection?
+  bankPayments               BankPayment[]
+  bankPaymentRejections      BankPaymentRejection[]
+  knownPayers                KnownPayer[]
 }
 
 model Invoice {
-  id                  String              @id @default(uuid())
+  id                  String                 @id @default(uuid())
   subjectId           String
-  status              InvoiceStatus       @default(draft)
+  status              InvoiceStatus          @default(draft)
   invoiceNumber       String?
   variableSymbol      String
   issueDate           DateTime
   taxableSupplyDate   DateTime
   dueDate             DateTime
-  paymentMethod       PaymentMethod       @default(bank_transfer)
+  paymentMethod       PaymentMethod          @default(bank_transfer)
   taxClassification   TaxClassification?
   reverseChargeCode   String?
   customerName        String
@@ -135,18 +139,24 @@ model Invoice {
   customerStreet      String
   customerCity        String
   customerPostalCode  String
-  customerCountryCode String              @default("CZ")
+  customerCountryCode String                 @default("CZ")
   supplierSnapshot    Json?
   note                String?
   totalWithoutVat     Decimal
   totalVat            Decimal
   totalWithVat        Decimal
-  pdfVersion          Int                 @default(0)
+  pdfVersion          Int                    @default(0)
   pdfPayloadHash      String?
   paidAt              DateTime?
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
-  subject             Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  /// Bankovní platba, která fakturu uhradila (CR-0070); null = uhrazeno ručně.
+  bankPaymentId       String?
+  /// Uživatel fakturu vrátil na neuhrazenou – platby se už jen navrhují (CR-0070).
+  autoMatchDisabled   Boolean                @default(false)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  subject             Subject                @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  bankPayment         BankPayment?           @relation(fields: [bankPaymentId], references: [id], onDelete: SetNull)
+  paymentRejections   BankPaymentRejection[]
   items               InvoiceItem[]
   pdfExports          PdfExportMetadata[]
   taxReportEntries    TaxReportRunEntry[]
@@ -156,6 +166,7 @@ model Invoice {
   @@index([subjectId, dueDate])
   @@index([subjectId, status])
   @@index([subjectId, taxableSupplyDate])
+  @@index([bankPaymentId])
 }
 
 model InvoiceItem {
@@ -386,4 +397,97 @@ model Product {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
   @@index([subjectId])
+}
+
+enum BankConnectionStatus {
+  active
+  /// Token opakovaně odmítnut nebo ho nejde dešifrovat – je potřeba vložit nový.
+  token_invalid
+}
+
+enum BankPaymentStatus {
+  /// Hradí aspoň jednu fakturu.
+  matched
+  /// Čeká na potvrzení uživatelem.
+  suggested
+}
+
+enum BankPaymentMatchedBy {
+  auto
+  confirmed
+}
+
+/// Napojení na Fio (CR-0070) – jeden účet na subjekt.
+model BankConnection {
+  id             String               @id @default(uuid())
+  subjectId      String               @unique
+  /// AES-256-GCM, klíč je v proměnné prostředí BANK_TOKEN_KEY.
+  tokenEncrypted String
+  /// Poslední 4 znaky tokenu pro zobrazení.
+  tokenHint      String
+  accountNumber  String
+  bankCode       String
+  status         BankConnectionStatus @default(active)
+  tokenFailures  Int                  @default(0)
+  lastCheckedAt  DateTime?
+  lastSuccessAt  DateTime?
+  lastError      String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  subject        Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+}
+
+/// Příchozí platba spárovaná s fakturou nebo čekající na potvrzení (CR-0070).
+/// Ostatní pohyby na účtu se neukládají.
+model BankPayment {
+  id             String                @id @default(uuid())
+  subjectId      String
+  /// Účet, na který platba přišla.
+  accountNumber  String
+  /// ID pohybu ve Fiu.
+  transactionId  String
+  date           DateTime
+  amount         Decimal
+  counterAccount String?
+  counterBank    String?
+  counterName    String?
+  variableSymbol String?
+  message        String?
+  status         BankPaymentStatus
+  matchedBy      BankPaymentMatchedBy?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  subject        Subject               @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  invoices       Invoice[]
+
+  @@unique([subjectId, accountNumber, transactionId])
+  @@index([subjectId, status])
+}
+
+/// Dvojice platba + faktura, kterou uživatel odmítl (CR-0070). Bez údajů o platbě.
+model BankPaymentRejection {
+  id            String   @id @default(uuid())
+  subjectId     String
+  transactionId String
+  invoiceId     String
+  createdAt     DateTime @default(now())
+  subject       Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, transactionId, invoiceId])
+  @@index([invoiceId])
+}
+
+/// Účet plátce potvrzený u odběratele – příště stačí shoda částky (CR-0070).
+model KnownPayer {
+  id          String   @id @default(uuid())
+  subjectId   String
+  /// `účet/banka`
+  payerKey    String
+  /// `ico:…` nebo `name:…`
+  customerKey String
+  createdAt   DateTime @default(now())
+  subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, payerKey, customerKey])
 }

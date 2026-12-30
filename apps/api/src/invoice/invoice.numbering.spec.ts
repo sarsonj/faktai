@@ -15,6 +15,7 @@ describe('InvoiceService numbering', () => {
     invoice: {
       findMany: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
     },
     invoiceNumberSequence: { upsert: jest.fn() },
     customer: {
@@ -29,7 +30,6 @@ describe('InvoiceService numbering', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       create: jest.fn(),
-      delete: jest.fn(),
     },
     $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
   } as any;
@@ -143,7 +143,7 @@ describe('InvoiceService numbering', () => {
     await expect(service.deleteInvoice('user-1', 'inv-2')).rejects.toThrow(
       ConflictException,
     );
-    expect(prisma.invoice.delete).not.toHaveBeenCalled();
+    expect(tx.invoice.delete).not.toHaveBeenCalled();
   });
 
   it('deletes the last issued invoice and any draft', async () => {
@@ -167,6 +167,6 @@ describe('InvoiceService numbering', () => {
     });
     await service.deleteInvoice('user-1', 'inv-draft');
 
-    expect(prisma.invoice.delete).toHaveBeenCalledTimes(2);
+    expect(tx.invoice.delete).toHaveBeenCalledTimes(2);
   });
 });
