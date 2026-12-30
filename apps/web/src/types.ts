@@ -196,6 +196,8 @@ export type InvoiceUpsertInput = {
   customerPostalCode: string;
   customerCountryCode: string;
   note?: string;
+  /** Jak uživatel fakturu viděl při otevření; při neshodě API vrátí 409. */
+  expectedPaid?: boolean;
   items: InvoiceItemInput[];
 };
 

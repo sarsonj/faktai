@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsOptional,
   IsString,
@@ -55,4 +56,9 @@ export class MarkInvoicePaidDto {
     message: 'Datum úhrady musí být ve formátu YYYY-MM-DD.',
   })
   paidAt?: string;
+
+  /** Jak klient fakturu viděl; při neshodě `409` (CR-0070). */
+  @IsOptional()
+  @IsBoolean({ message: 'Očekávaný stav úhrady musí být ano/ne.' })
+  expectedPaid?: boolean;
 }

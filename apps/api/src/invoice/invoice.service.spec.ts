@@ -153,7 +153,7 @@ describe('InvoiceService', () => {
 
     expect(prisma.invoice.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'inv-1' },
+        where: { id: 'inv-1', status: 'issued' },
         data: expect.objectContaining({
           status: 'paid',
           paidAt: expect.any(Date),
@@ -202,7 +202,7 @@ describe('InvoiceService', () => {
 
     expect(prisma.invoice.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'inv-1' },
+        where: { id: 'inv-1', status: 'paid' },
         data: expect.objectContaining({
           status: 'paid',
           paidAt: expect.any(Date),

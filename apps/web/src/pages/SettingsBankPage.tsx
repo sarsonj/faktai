@@ -46,6 +46,7 @@ export function SettingsBankPage() {
       void queryClient.invalidateQueries({ queryKey: BANK_CONNECTION_KEY });
       void queryClient.invalidateQueries({ queryKey: BANK_PAYMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['invoice'] });
     }
   };
 

@@ -226,7 +226,10 @@ export function InvoiceEditorPage({ mode }: InvoiceEditorPageProps) {
     const targetInvoiceId = mode === 'create' ? createdInvoiceIdRef.current : invoiceId;
     if (!targetInvoiceId) throw new Error('Chybí identifikátor faktury');
 
-    const updated = await updateInvoice(targetInvoiceId, payload);
+    const updated = await updateInvoice(targetInvoiceId, {
+      ...payload,
+      expectedPaid: invoice?.status === 'paid',
+    });
     setInvoice(updated);
     setState(fromInvoice(updated));
     syncCaches(updated);

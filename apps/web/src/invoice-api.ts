@@ -58,10 +58,15 @@ export async function issueInvoice(invoiceId: string): Promise<InvoiceDetail> {
   });
 }
 
-export async function markInvoicePaid(invoiceId: string, paidAt?: string): Promise<InvoiceDetail> {
+export async function markInvoicePaid(
+  invoiceId: string,
+  paidAt: string,
+  /** Jak uživatel fakturu viděl; když ji mezitím uhradila platba z banky, API vrátí 409. */
+  expectedPaid: boolean,
+): Promise<InvoiceDetail> {
   return apiRequest<InvoiceDetail>(`/invoices/${invoiceId}/mark-paid`, {
     method: 'POST',
-    body: paidAt ? { paidAt } : {},
+    body: { paidAt, expectedPaid },
   });
 }
 

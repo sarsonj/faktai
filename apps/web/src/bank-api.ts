@@ -67,6 +67,6 @@ export function confirmBankPayment(paymentId: string, invoiceIds: string[]): Pro
   return apiRequest<void>(`/bank-payments/${paymentId}/confirm`, { method: 'POST', body: { invoiceIds } });
 }
 
-export function rejectBankPayment(paymentId: string): Promise<void> {
-  return apiRequest<void>(`/bank-payments/${paymentId}/reject`, { method: 'POST' });
+export function rejectBankPayment(paymentId: string, invoiceIds: string[]): Promise<void> {
+  return apiRequest<void>(`/bank-payments/${paymentId}/reject`, { method: 'POST', body: { invoiceIds } });
 }

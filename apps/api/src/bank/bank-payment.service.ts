@@ -211,7 +211,11 @@ export class BankPaymentService {
   }
 
   /** Platba k nabízeným fakturám nepatří; k jiným se spárovat může. */
-  async reject(userId: string, paymentId: string): Promise<void> {
+  async reject(
+    userId: string,
+    paymentId: string,
+    invoiceIds: string[],
+  ): Promise<void> {
     const subjectId = await this.getSubjectId(userId);
     await this.prisma.$transaction(async (tx) => {
       const { payment, invoices } = await this.getSuggestion(
@@ -219,6 +223,14 @@ export class BankPaymentService {
         subjectId,
         paymentId,
       );
+      // Uživatel odmítá jen to, co viděl; návrh se mezitím mohl přepočítat.
+      const shown = new Set(invoiceIds);
+      if (
+        shown.size !== invoices.length ||
+        invoices.some((invoice) => !shown.has(invoice.id))
+      ) {
+        throw new ConflictException(STALE_MESSAGE);
+      }
       for (const invoice of invoices) {
         const pair = {
           subjectId,

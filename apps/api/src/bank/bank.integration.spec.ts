@@ -318,7 +318,7 @@ describe('bank payments (integration)', () => {
     fioReturns(tx({ variableSymbol: '2026000002' }));
     await connections.connect(userId, TOKEN);
     const [suggestion] = await payments.listSuggestions(userId);
-    await payments.reject(userId, suggestion.id);
+    await payments.reject(userId, suggestion.id, [wrong.id]);
     expect(await payments.listSuggestions(userId)).toEqual([]);
     expect(await connections.syncNow(userId)).toEqual({
       paid: 0,
@@ -335,6 +335,134 @@ describe('bank payments (integration)', () => {
     expect((await read(right.id)).status).toBe('paid');
     expect((await read(wrong.id)).status).toBe('issued');
   });
+
+  it('refuses to reject invoices other than the ones shown', async () => {
+    const shown = await createInvoice(subjectId, '2026000001');
+    fioReturns(tx({ variableSymbol: '2026000002' }));
+    await connections.connect(userId, TOKEN);
+    const [suggestion] = await payments.listSuggestions(userId);
+    await createInvoice(subjectId, '2026000002');
+    await expect(
+      payments.reject(userId, suggestion.id, [shown.id]),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      await prisma.bankPaymentRejection.count({ where: { subjectId } }),
+    ).toBe(0);
+  });
+
+  it('does not pay a new invoice by an old payment with a reused VS', async () => {
+    const november = await createInvoice(subjectId, '2026000001', {
+      variableSymbol: '777',
+      issueDate: day(-40),
+    });
+    await invoices.markInvoicePaid(userId, november.id, iso(-30));
+    const december = await createInvoice(subjectId, '2026000002', {
+      variableSymbol: '777',
+    });
+    fioReturns(tx({ variableSymbol: '777', date: iso(-31) }));
+    await connections.connect(userId, TOKEN);
+    expect((await read(december.id)).status).toBe('issued');
+  });
+
+  it('does not pay B with a duplicate payment of A', async () => {
+    const a = await createInvoice(subjectId, '2026000001');
+    const b = await createInvoice(subjectId, '2026000002');
+    const variableSymbol = '2026000001';
+    fioReturns(tx({ variableSymbol }), tx({ id: 't2', variableSymbol }));
+    await connections.connect(userId, TOKEN);
+    const [suggestion] = await payments.listSuggestions(userId);
+    await payments.confirm(userId, suggestion.id, [a.id]);
+    expect(await connections.syncNow(userId)).toMatchObject({ paid: 0 });
+    expect((await read(b.id)).status).toBe('issued');
+  });
+
+  it('settles everything in one check so a repeated one changes nothing', async () => {
+    const seed = await createInvoice(subjectId, '2026000001');
+    fioReturns(tx({ id: 't0' }));
+    await connections.connect(userId, TOKEN);
+    const [suggestion] = await payments.listSuggestions(userId);
+    await payments.confirm(userId, suggestion.id, [seed.id]);
+
+    await createInvoice(subjectId, '2026000002');
+    await createInvoice(subjectId, '2026000003');
+    fioReturns(
+      tx({ id: 't0' }),
+      tx({ id: 't1', variableSymbol: '2026000002' }),
+      tx({ id: 't2' }),
+    );
+    expect(await connections.syncNow(userId)).toEqual({
+      paid: 2,
+      suggested: 0,
+    });
+    expect(await connections.syncNow(userId)).toEqual({
+      paid: 0,
+      suggested: 0,
+    });
+  });
+
+  it('keeps an unconfirmed payment after it leaves the Fio window', async () => {
+    const invoice = await createInvoice(subjectId, '2026000001', {
+      issueDate: day(-120),
+    });
+    fioReturns(tx({ date: iso(-89) }));
+    await connections.connect(userId, TOKEN);
+    await prisma.bankPayment.updateMany({
+      where: { subjectId },
+      data: { date: day(-95) },
+    });
+    fioReturns();
+    expect(await connections.syncNow(userId)).toEqual({
+      paid: 0,
+      suggested: 1,
+    });
+    await invoices.markInvoicePaid(userId, invoice.id, iso(-60));
+    expect(await connections.syncNow(userId)).toEqual({
+      paid: 0,
+      suggested: 0,
+    });
+    expect(await prisma.bankPayment.count({ where: { subjectId } })).toBe(0);
+  });
+
+  it('does not overwrite a bank payment from a page opened before it came', async () => {
+    const invoice = await createInvoice(subjectId, '2026000001');
+    fioReturns(tx({ variableSymbol: '2026000001' }));
+    await connections.connect(userId, TOKEN);
+    await expect(
+      invoices.markInvoicePaid(userId, invoice.id, iso(0), false),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await read(invoice.id)).paidAt).toEqual(day(-2));
+    await expect(
+      invoices.updateInvoice(userId, invoice.id, {
+        expectedPaid: false,
+        items: [],
+      } as any),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it.each(['markInvoiceUnpaid', 'deleteInvoice'] as const)(
+    '%s refuses when a payment was linked meanwhile',
+    async (method) => {
+      const invoice = await createInvoice(subjectId, '2026000001');
+      await invoices.markInvoicePaid(userId, invoice.id, iso(-2));
+      const stale = await prisma.invoice.findUniqueOrThrow({
+        where: { id: invoice.id },
+        include: { items: true, subject: true },
+      });
+      await createInvoice(subjectId, '2026000002');
+      fioReturns(tx());
+      await connections.connect(userId, TOKEN);
+      const [suggestion] = await payments.listSuggestions(userId);
+      await payments.confirm(userId, suggestion.id, [invoice.id]);
+
+      jest
+        .spyOn(invoices as any, 'getInvoiceBySubjectOrThrow')
+        .mockResolvedValueOnce({ ...stale, invoiceNumber: null });
+      await expect(invoices[method](userId, invoice.id)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect((await read(invoice.id)).bankPaymentId).toBe(suggestion.id);
+    },
+  );
 
   it('refuses a suggestion whose invoice was paid meanwhile', async () => {
     const invoice = await createInvoice(subjectId, '2026000001');
@@ -389,7 +517,7 @@ describe('bank payments (integration)', () => {
       payments.confirm(other.userId, suggestion.id, [invoice.id]),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      payments.reject(other.userId, suggestion.id),
+      payments.reject(other.userId, suggestion.id, [invoice.id]),
     ).rejects.toMatchObject({ status: 404 });
   });
 

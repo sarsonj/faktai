@@ -44,6 +44,9 @@ import { matchesSearch } from '../utils/search';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 
+const INVOICE_CHANGED =
+  'Faktura se mezitím změnila, nejspíš dorazila platba. Obnovte prosím stránku.';
+
 @Injectable()
 export class InvoiceService {
   constructor(
@@ -533,6 +536,8 @@ export class InvoiceService {
       throw new ConflictException('Cancelled invoice cannot be edited');
     }
 
+    this.assertExpectedPaid(current, dto.expectedPaid);
+
     // U vystavené faktury platí plátcovství ze snapshotu dodavatele.
     const isVatPayer =
       current.status === 'draft'
@@ -552,7 +557,7 @@ export class InvoiceService {
 
     try {
       const updated = await this.prisma.invoice.update({
-        where: { id: current.id },
+        where: { id: current.id, status: current.status },
         data: {
           invoiceNumber,
           variableSymbol,
@@ -585,6 +590,7 @@ export class InvoiceService {
 
       return this.getInvoiceDetail(userId, updated.id);
     } catch (error) {
+      this.rethrowIfChanged(error);
       if (this.isInvoiceNumberUniqueViolation(error)) {
         throw new ConflictException('Invoice number already exists.');
       }
@@ -730,9 +736,7 @@ export class InvoiceService {
             this.normalizeOptionalText(current.variableSymbol) ?? invoiceNumber;
 
           await tx.invoice.update({
-            where: {
-              id: current.id,
-            },
+            where: { id: current.id, status: current.status },
             data: {
               status: 'issued',
               invoiceNumber,
@@ -758,6 +762,7 @@ export class InvoiceService {
         });
         return this.getInvoiceDetail(userId, invoiceId);
       } catch (error) {
+        this.rethrowIfChanged(error);
         if (
           this.isInvoiceNumberUniqueViolation(error) &&
           !current.invoiceNumber
@@ -778,6 +783,7 @@ export class InvoiceService {
     userId: string,
     invoiceId: string,
     paidAt?: string,
+    expectedPaid?: boolean,
   ): Promise<InvoiceDetail> {
     const subject = await this.getSubjectByUserOrThrow(userId);
     const current = await this.getInvoiceBySubjectOrThrow(
@@ -788,6 +794,7 @@ export class InvoiceService {
     if (current.status === 'draft' || current.status === 'cancelled') {
       throw new ConflictException('Only issued invoice can be marked as paid');
     }
+    this.assertExpectedPaid(current, expectedPaid);
 
     const explicitPaidAt = this.parseDateOnly(paidAt);
 
@@ -797,13 +804,18 @@ export class InvoiceService {
 
     const paidAtDate = explicitPaidAt ?? current.paidAt ?? this.startOfToday();
 
-    await this.prisma.invoice.update({
-      where: { id: current.id },
-      data: {
-        status: 'paid',
-        paidAt: paidAtDate,
-      },
-    });
+    try {
+      await this.prisma.invoice.update({
+        where: { id: current.id, status: current.status },
+        data: {
+          status: 'paid',
+          paidAt: paidAtDate,
+        },
+      });
+    } catch (error) {
+      this.rethrowIfChanged(error);
+      throw error;
+    }
 
     return this.getInvoiceDetail(userId, invoiceId);
   }
@@ -823,19 +835,28 @@ export class InvoiceService {
     }
 
     // Fakturu už žádná platba neuhradí sama, jen se navrhne (CR-0070).
-    await this.prisma.$transaction(async (tx) => {
-      await rejectLinkedPayment(tx, current);
-      await tx.invoice.update({
-        where: { id: current.id },
-        data: {
-          status: 'issued',
-          paidAt: null,
-          bankPaymentId: null,
-          autoMatchDisabled: true,
-        },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await rejectLinkedPayment(tx, current);
+        await tx.invoice.update({
+          where: {
+            id: current.id,
+            status: 'paid',
+            bankPaymentId: current.bankPaymentId,
+          },
+          data: {
+            status: 'issued',
+            paidAt: null,
+            bankPaymentId: null,
+            autoMatchDisabled: true,
+          },
+        });
+        await removeUnusedPayment(tx, current.bankPaymentId);
       });
-      await removeUnusedPayment(tx, current.bankPaymentId);
-    });
+    } catch (error) {
+      this.rethrowIfChanged(error);
+      throw error;
+    }
 
     return this.getInvoiceDetail(userId, invoiceId);
   }
@@ -1034,13 +1055,42 @@ export class InvoiceService {
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.invoice.delete({
-        where: {
-          id: current.id,
-        },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.invoice.delete({
+          where: { id: current.id, bankPaymentId: current.bankPaymentId },
+        });
+        await removeUnusedPayment(tx, current.bankPaymentId);
       });
-      await removeUnusedPayment(tx, current.bankPaymentId);
-    });
+    } catch (error) {
+      this.rethrowIfChanged(error);
+      throw error;
+    }
+  }
+
+  /**
+   * Fakturu může kdykoli uhradit kontrola plateb (CR-0070). Zápisy proto mají
+   * v podmínce načtený stav; když už neplatí, Prisma vrátí P2025.
+   */
+  private rethrowIfChanged(error: unknown): void {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2025'
+    ) {
+      throw new ConflictException(INVOICE_CHANGED);
+    }
+  }
+
+  /** Klient pracoval s otevřenou stránkou a faktura mezitím změnila úhradu. */
+  private assertExpectedPaid(
+    current: { status: string },
+    expectedPaid: boolean | undefined,
+  ): void {
+    if (
+      expectedPaid !== undefined &&
+      expectedPaid !== (current.status === 'paid')
+    ) {
+      throw new ConflictException(INVOICE_CHANGED);
+    }
   }
 }

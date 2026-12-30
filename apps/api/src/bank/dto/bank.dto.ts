@@ -18,10 +18,11 @@ export class ConnectBankDto {
   token!: string;
 }
 
-export class ConfirmBankPaymentDto {
+/** Faktury, které uživatel u platby potvrzuje nebo odmítá. */
+export class BankPaymentInvoicesDto {
   @IsArray({ message: 'Faktury musí být pole.' })
   @ArrayMinSize(1, { message: 'Vyberte aspoň jednu fakturu.' })
-  @ArrayMaxSize(6, { message: 'Platba může hradit nejvýš 6 faktur.' })
+  @ArrayMaxSize(200, { message: 'Faktur je příliš mnoho.' })
   @IsString({ each: true, message: 'ID faktury musí být text.' })
   invoiceIds!: string[];
 }

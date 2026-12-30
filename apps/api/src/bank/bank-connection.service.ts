@@ -7,13 +7,21 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { BankConnection, Subject } from '@prisma/client';
+import {
+  Prisma,
+  type BankConnection,
+  type BankPayment,
+  type Subject,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDaysDateOnly, todayDateOnly } from '../utils/date-only';
-import { BankMatchingRepository } from './bank-matching.repository';
-import { matchPayments, toHalere } from './domain/match-payments';
+import {
+  BankMatchingRepository,
+  toIncomingPayment,
+} from './bank-matching.repository';
+import { matchPayments } from './domain/match-payments';
 import { FioClient, FioError } from './fio/fio-client';
-import type { FioStatement, FioTransaction } from './fio/parse-statement';
+import type { FioStatement } from './fio/parse-statement';
 import { decryptToken, encryptToken, parseTokenKey } from './token-cipher';
 
 /** Fio vydá bez další autorizace pohyby mladší 90 dní. */
@@ -36,6 +44,18 @@ export type BankConnectionInfo = {
     matchesInvoiceAccount: boolean;
   } | null;
 };
+
+type BankTransaction = Pick<
+  BankPayment,
+  | 'transactionId'
+  | 'date'
+  | 'amount'
+  | 'counterAccount'
+  | 'counterBank'
+  | 'counterName'
+  | 'variableSymbol'
+  | 'message'
+>;
 
 export type BankSyncResult = { paid: number; suggested: number };
 
@@ -262,12 +282,11 @@ export class BankConnectionService {
   }
 
   private download(token: string): Promise<FioStatement> {
-    const today = todayDateOnly();
     const day = (date: Date) => date.toISOString().slice(0, 10);
     return this.fio.fetchStatement(
       token,
-      day(addDaysDateOnly(today, -WINDOW_DAYS)),
-      day(today),
+      day(windowStart()),
+      day(todayDateOnly()),
     );
   }
 
@@ -277,99 +296,112 @@ export class BankConnectionService {
     statement: FioStatement,
   ): Promise<BankSyncResult> {
     const { accountNumber } = statement;
-    const incoming = new Map<string, FioTransaction>(
+    const incoming = new Map<string, BankTransaction>(
       statement.transactions
         .filter((item) => item.currency === 'CZK' && item.amount > 0)
-        .map((item) => [item.id, item]),
+        .map((item) => [
+          item.id,
+          {
+            transactionId: item.id,
+            date: new Date(`${item.date}T00:00:00.000Z`),
+            amount: new Prisma.Decimal(item.amount).toDecimalPlaces(2),
+            counterAccount: item.counterAccount,
+            counterBank: item.counterBank,
+            counterName: item.counterName,
+            variableSymbol: item.variableSymbol,
+            message: item.message,
+          },
+        ]),
     );
 
     return this.prisma.$transaction(
       async (tx) => {
-        const matched = await tx.bankPayment.findMany({
-          where: { subjectId, accountNumber, status: 'matched' },
-          select: { transactionId: true },
+        // Pojistka: platba bez faktury by se už nikdy nepárovala.
+        await tx.bankPayment.deleteMany({
+          where: { subjectId, status: 'matched', invoices: { none: {} } },
         });
-        for (const { transactionId } of matched) incoming.delete(transactionId);
-
-        const { context } = await this.repository.load(tx, subjectId);
-        const result = matchPayments({
-          ...context,
-          payments: [...incoming.values()].map((item) => ({
-            transactionId: item.id,
-            date: item.date,
-            amount: toHalere(item.amount),
-            variableSymbol: item.variableSymbol,
-            counterAccount: item.counterAccount,
-            counterBank: item.counterBank,
-          })),
+        const stored = await tx.bankPayment.findMany({
+          where: { subjectId, accountNumber },
         });
+        for (const row of stored) {
+          if (row.status === 'matched') {
+            incoming.delete(row.transactionId);
+          } else if (row.date < windowStart()) {
+            // Nepotvrzená platba starší než okno Fia se nesmí ztratit.
+            incoming.set(row.transactionId, pickTransaction(row));
+          }
+        }
 
-        const save = async (
-          transactionId: string,
+        const save = (
+          item: BankTransaction,
           state:
             | { status: 'matched'; matchedBy: 'auto' }
             | { status: 'suggested'; matchedBy: null },
-        ) => {
-          const item = incoming.get(transactionId)!;
-          return tx.bankPayment.upsert({
+        ) =>
+          tx.bankPayment.upsert({
             where: {
               subjectId_accountNumber_transactionId: {
                 subjectId,
                 accountNumber,
-                transactionId,
+                transactionId: item.transactionId,
               },
             },
-            create: {
-              subjectId,
-              accountNumber,
-              transactionId,
-              date: new Date(`${item.date}T00:00:00.000Z`),
-              amount: (toHalere(item.amount) / 100).toFixed(2),
-              counterAccount: item.counterAccount,
-              counterBank: item.counterBank,
-              counterName: item.counterName,
-              variableSymbol: item.variableSymbol,
-              message: item.message,
-              ...state,
-            },
+            create: { subjectId, accountNumber, ...item, ...state },
             update: state,
           });
-        };
 
-        for (const { transactionId, invoiceId } of result.auto) {
-          const payment = await save(transactionId, {
-            status: 'matched',
-            matchedBy: 'auto',
+        // Opakuje se, dokud je co uhradit: úhrada jedné faktury může
+        // rozhodnout o další platbě a nemá se čekat na příští kontrolu.
+        let paid = 0;
+        for (;;) {
+          const { context } = await this.repository.load(tx, subjectId);
+          const result = matchPayments({
+            ...context,
+            payments: [...incoming.values()].map(toIncomingPayment),
           });
-          const { count } = await tx.invoice.updateMany({
-            where: {
-              id: invoiceId,
-              subjectId,
-              status: 'issued',
-              bankPaymentId: null,
-            },
-            data: {
-              status: 'paid',
-              paidAt: payment.date,
-              bankPaymentId: payment.id,
-            },
-          });
-          if (count !== 1)
-            throw new Error('Faktura se během párování změnila.');
-        }
+          if (result.auto.length === 0) {
+            const suggested = result.suggestions.map((s) => s.transactionId);
+            for (const id of suggested) {
+              await save(incoming.get(id)!, {
+                status: 'suggested',
+                matchedBy: null,
+              });
+            }
+            await tx.bankPayment.deleteMany({
+              where: {
+                subjectId,
+                status: 'suggested',
+                NOT: { accountNumber, transactionId: { in: suggested } },
+              },
+            });
+            return { paid, suggested: suggested.length };
+          }
 
-        const suggested = result.suggestions.map((item) => item.transactionId);
-        for (const transactionId of suggested) {
-          await save(transactionId, { status: 'suggested', matchedBy: null });
+          for (const { transactionId, invoiceId } of result.auto) {
+            const payment = await save(incoming.get(transactionId)!, {
+              status: 'matched',
+              matchedBy: 'auto',
+            });
+            const { count } = await tx.invoice.updateMany({
+              where: {
+                id: invoiceId,
+                subjectId,
+                status: 'issued',
+                bankPaymentId: null,
+              },
+              data: {
+                status: 'paid',
+                paidAt: payment.date,
+                bankPaymentId: payment.id,
+              },
+            });
+            if (count !== 1) {
+              throw new Error('Faktura se během párování změnila.');
+            }
+            incoming.delete(transactionId);
+            paid += 1;
+          }
         }
-        await tx.bankPayment.deleteMany({
-          where: {
-            subjectId,
-            status: 'suggested',
-            NOT: { accountNumber, transactionId: { in: suggested } },
-          },
-        });
-        return { paid: result.auto.length, suggested: suggested.length };
       },
       { timeout: 30_000 },
     );
@@ -390,6 +422,23 @@ export class BankConnectionService {
       this.running.delete(subjectId);
     }
   }
+}
+
+function windowStart(): Date {
+  return addDaysDateOnly(todayDateOnly(), -WINDOW_DAYS);
+}
+
+function pickTransaction(row: BankPayment): BankTransaction {
+  return {
+    transactionId: row.transactionId,
+    date: row.date,
+    amount: row.amount,
+    counterAccount: row.counterAccount,
+    counterBank: row.counterBank,
+    counterName: row.counterName,
+    variableSymbol: row.variableSymbol,
+    message: row.message,
+  };
 }
 
 function isInvoiceAccount(

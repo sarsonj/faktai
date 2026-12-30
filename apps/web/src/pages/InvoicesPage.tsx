@@ -119,6 +119,7 @@ export function InvoicesPage() {
     try {
       await deleteInvoice(item.id);
       toast.success('Faktura byla smazána.');
+      void queryClient.invalidateQueries({ queryKey: ['bank-payments'] });
       if (data && data.items.length === 1 && page > 1) {
         setQuery({ page: page - 1 });
       } else {

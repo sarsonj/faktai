@@ -109,7 +109,10 @@ export function InvoiceDetailPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(['invoice', invoiceId], updated);
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-payments'] });
     },
+    // Nejčastěji 409: fakturu mezitím uhradila platba z banky.
+    onError: () => void queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] }),
   });
   const busy = action.isPending;
 
@@ -182,7 +185,7 @@ export function InvoiceDetailPage() {
       return;
     }
     const ok = await runAction(
-      () => markInvoicePaid(invoice.id, paidAtInput),
+      () => markInvoicePaid(invoice.id, paidAtInput, isPaid),
       isPaid ? 'Datum úhrady bylo upraveno.' : 'Faktura byla označena jako uhrazená.',
       'Označení úhrady selhalo',
     );

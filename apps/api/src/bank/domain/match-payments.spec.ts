@@ -43,6 +43,7 @@ const run = (patch: Partial<MatchInput>) =>
     payments: [payment()],
     openInvoices: [invoice()],
     manuallyPaid: [],
+    paidSymbols: new Set(),
     knownPayers: new Set(),
     rejections: new Set(),
     ...patch,
@@ -68,6 +69,20 @@ describe('matchPayments', () => {
         payment({ variableSymbol: '2026000001', date: '2026-11-20' }),
       ];
       expect(run({ payments })).toEqual(auto('A'));
+    });
+    it('only suggests when a manually paid invoice has the same VS and amount', () => {
+      const payments = [payment({ variableSymbol: '2026000001' })];
+      const manuallyPaid = [paid({ variableSymbol: '2026000001' })];
+      expect(run({ payments, manuallyPaid })).toEqual(suggest(['A', 'P']));
+    });
+    it('does not trust a known payer when the VS belongs to a paid invoice', () => {
+      expect(
+        run({
+          payments: [payment({ variableSymbol: '0099' })],
+          knownPayers: KNOWN,
+          paidSymbols: new Set(['99']),
+        }),
+      ).toEqual(suggest(['A']));
     });
     it('is not blocked by a manually paid invoice of the same amount', () => {
       const payments = [payment({ variableSymbol: '2026000001' })];

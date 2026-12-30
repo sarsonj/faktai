@@ -3,6 +3,7 @@ import type { BankPayment, Prisma } from '@prisma/client';
 import {
   customerKey,
   knownPayerKey,
+  normalizeVs,
   rejectionKey,
   toHalere,
   type IncomingPayment,
@@ -45,7 +46,17 @@ function toMatchInvoice(row: MatchingInvoiceRow): MatchInvoice {
   };
 }
 
-export function toIncomingPayment(row: BankPayment): IncomingPayment {
+export function toIncomingPayment(
+  row: Pick<
+    BankPayment,
+    | 'transactionId'
+    | 'date'
+    | 'amount'
+    | 'variableSymbol'
+    | 'counterAccount'
+    | 'counterBank'
+  >,
+): IncomingPayment {
   return {
     transactionId: row.transactionId,
     date: toDay(row.date),
@@ -77,7 +88,11 @@ export class BankMatchingRepository {
       select: INVOICE_SELECT,
       orderBy: [{ issueDate: 'asc' }, { id: 'asc' }],
     });
-    const [payers, rejections] = await Promise.all([
+    const [paid, payers, rejections] = await Promise.all([
+      db.invoice.findMany({
+        where: { subjectId, status: 'paid' },
+        select: { variableSymbol: true },
+      }),
       db.knownPayer.findMany({ where: { subjectId } }),
       db.bankPaymentRejection.findMany({ where: { subjectId } }),
     ]);
@@ -93,6 +108,9 @@ export class BankMatchingRepository {
           row.status === 'paid' && row.paidAt
             ? [{ ...toMatchInvoice(row), paidAt: toDay(row.paidAt) }]
             : [],
+        ),
+        paidSymbols: new Set(
+          paid.flatMap((row) => normalizeVs(row.variableSymbol) ?? []),
         ),
         knownPayers: new Set(
           payers.map((payer) =>

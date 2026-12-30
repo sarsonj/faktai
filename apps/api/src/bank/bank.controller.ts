@@ -15,7 +15,7 @@ import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { RequestWithUser } from '../auth/session-auth.guard';
 import { BankConnectionService } from './bank-connection.service';
 import { BankPaymentService } from './bank-payment.service';
-import { ConfirmBankPaymentDto, ConnectBankDto } from './dto/bank.dto';
+import { BankPaymentInvoicesDto, ConnectBankDto } from './dto/bank.dto';
 
 /** Napojení na Fio (CR-0070) – jen z přihlášené webové session, ne přes API klíč. */
 @UseGuards(SessionAuthGuard)
@@ -71,7 +71,7 @@ export class BankPaymentController {
   async confirm(
     @Req() request: RequestWithUser,
     @Param('id') id: string,
-    @Body() dto: ConfirmBankPaymentDto,
+    @Body() dto: BankPaymentInvoicesDto,
   ): Promise<void> {
     await this.payments.confirm(request.user!.id, id, dto.invoiceIds);
   }
@@ -81,7 +81,8 @@ export class BankPaymentController {
   async reject(
     @Req() request: RequestWithUser,
     @Param('id') id: string,
+    @Body() dto: BankPaymentInvoicesDto,
   ): Promise<void> {
-    await this.payments.reject(request.user!.id, id);
+    await this.payments.reject(request.user!.id, id, dto.invoiceIds);
   }
 }

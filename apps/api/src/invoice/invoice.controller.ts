@@ -106,6 +106,7 @@ export class InvoiceController {
       request.user!.id,
       id,
       dto.paidAt,
+      dto.expectedPaid,
     );
   }
 

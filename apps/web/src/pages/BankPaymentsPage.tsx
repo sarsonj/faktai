@@ -79,6 +79,7 @@ function PaymentCard({ payment }: { payment: BankPaymentSuggestion }) {
       setBusy(false);
       void queryClient.invalidateQueries({ queryKey: BANK_PAYMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['invoice'] });
     }
   };
 
@@ -133,7 +134,7 @@ function PaymentCard({ payment }: { payment: BankPaymentSuggestion }) {
             variant="ghost"
             disabled={busy}
             onClick={() =>
-              void run(() => rejectBankPayment(payment.id), 'Platba se k těmto fakturám už nabízet nebude.')
+              void run(() => rejectBankPayment(payment.id, payment.invoices.map((invoice) => invoice.id)), 'Platba se k těmto fakturám už nabízet nebude.')
             }
           >
             {payment.invoices.length > 1 ? 'Nepatří k žádné' : 'Nepatří k faktuře'}

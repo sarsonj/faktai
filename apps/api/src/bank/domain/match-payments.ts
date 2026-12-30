@@ -39,6 +39,8 @@ export type MatchInput = {
   payments: IncomingPayment[];
   openInvoices: MatchInvoice[];
   manuallyPaid: PaidInvoice[];
+  /** VS všech uhrazených faktur (`normalizeVs`). */
+  paidSymbols: Set<string>;
   knownPayers: Set<string>;
   rejections: Set<string>;
 };
@@ -79,7 +81,7 @@ export function rejectionKey(transactionId: string, invoiceId: string): string {
   return `${transactionId}|${invoiceId}`;
 }
 
-function normalizeVs(value: string | null): string | null {
+export function normalizeVs(value: string | null): string | null {
   return value?.trim().replace(/^0+/, '') || null;
 }
 
@@ -144,11 +146,24 @@ function decide(payment: IncomingPayment, input: MatchInput): Decision {
       paymentVs !== null && normalizeVs(invoice.variableSymbol) === paymentVs,
   );
 
+  // Ručně uhrazené faktury, ke kterým platba také může patřit.
+  const explainedBy = input.manuallyPaid.filter(
+    (invoice) =>
+      allowed(invoice) &&
+      invoice.amount === payment.amount &&
+      invoice.issueDate <= payment.date &&
+      payment.date <= plusDays(invoice.paidAt, MANUAL_PAID_TOLERANCE_DAYS),
+  );
+
   // 1) VS i částka
   const exact = vsMatches.filter(
     (invoice) => invoice.amount === payment.amount,
   );
-  if (exact.length === 1 && !exact[0].autoMatchDisabled) {
+  // Opakovaný VS: stejně dobře může jít o úhradu té ručně uhrazené.
+  const sameVsPaid = explainedBy.some(
+    (invoice) => normalizeVs(invoice.variableSymbol) === paymentVs,
+  );
+  if (exact.length === 1 && !exact[0].autoMatchDisabled && !sameVsPaid) {
     return { kind: 'auto', invoiceId: exact[0].id };
   }
 
@@ -161,13 +176,6 @@ function decide(payment: IncomingPayment, input: MatchInput): Decision {
       ...eligible.filter((invoice) => invoice.amount === payment.amount),
     ]),
   ];
-  const explainedBy = input.manuallyPaid.filter(
-    (invoice) =>
-      allowed(invoice) &&
-      invoice.amount === payment.amount &&
-      invoice.issueDate <= payment.date &&
-      payment.date <= plusDays(invoice.paidAt, MANUAL_PAID_TOLERANCE_DAYS),
-  );
   const payer = payerKey(payment.counterAccount, payment.counterBank);
   const isKnownFor = (invoice: MatchInvoice) =>
     payer !== null &&
@@ -175,9 +183,10 @@ function decide(payment: IncomingPayment, input: MatchInput): Decision {
 
   if (sameAmount.length > 0) {
     const [only] = sameAmount;
-    const vsPointsElsewhere = vsMatches.some(
-      (invoice) => !sameAmount.includes(invoice),
-    );
+    // VS jiné faktury, i uhrazené: může jít o její dvojí zaplacení.
+    const vsPointsElsewhere =
+      vsMatches.some((invoice) => !sameAmount.includes(invoice)) ||
+      (paymentVs !== null && input.paidSymbols.has(paymentVs));
     // 2) částka a známý plátce
     if (
       sameAmount.length === 1 &&

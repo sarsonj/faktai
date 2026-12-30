@@ -63,10 +63,11 @@ export function PaymentQrDialog({ invoiceId, invoiceNumber, open, onOpenChange }
   const qr = qrQuery.data;
 
   const markPaid = useMutation({
-    mutationFn: () => markInvoicePaid(invoiceId, todayDateInputValue()),
+    mutationFn: () => markInvoicePaid(invoiceId, todayDateInputValue(), false),
     onSuccess: (updated) => {
       queryClient.setQueryData(['invoice', invoiceId], updated);
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['bank-payments'] });
       void queryClient.invalidateQueries({ queryKey: ['invoice-payment-qr', invoiceId] });
       toast.success('Faktura byla označena jako uhrazená.');
       onOpenChange(false);

@@ -4,6 +4,7 @@ import { REVERSE_CHARGE_CODE_VALUES } from '../../tax/vat-regime';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsEnum,
@@ -132,6 +133,11 @@ export class UpsertInvoiceDto {
   @IsString({ message: 'Poznámka musí být text.' })
   @MaxLength(2000, { message: 'Poznámka může mít maximálně 2000 znaků.' })
   note?: string;
+
+  /** Jak klient fakturu viděl při otevření; při neshodě `409` (CR-0070). */
+  @IsOptional()
+  @IsBoolean({ message: 'Očekávaný stav úhrady musí být ano/ne.' })
+  expectedPaid?: boolean;
 
   @IsArray({ message: 'Položky musí být pole.' })
   @ArrayMinSize(1, { message: 'Faktura musí obsahovat alespoň jednu položku.' })
