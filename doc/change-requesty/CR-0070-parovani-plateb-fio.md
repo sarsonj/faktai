@@ -45,7 +45,7 @@ Zdroj: [API Bankovnictví](https://www.fio.cz/docs/cz/API_Bankovnictvi.pdf), ver
 - Nový token funguje až 5 minut po autorizaci.
 - Platnost je nejvýše 180 dní. S automatickým prodlužováním se při každém přihlášení do internetbankingu nebo Smartbankingu prodlouží na dalších 180 dní.
 - Na jeden token lze poslat 1 dotaz za 30 sekund, jinak `409`.
-- `500` = neexistující nebo neaktivní token.
+- `500` = neexistující nebo neaktivní token. Fio tuto odpověď pošle až po 30 sekundách (ověřeno 2026-12-30), klient proto čeká 50 sekund.
 - `422` = data starší než 90 dní bez dodatečné autorizace v bance.
 - Pohyby: `GET https://fioapi.fio.cz/v1/rest/periods/{token}/{od}/{do}/transactions.json`. Token je součástí URL.
 

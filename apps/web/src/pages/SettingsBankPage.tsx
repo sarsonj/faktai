@@ -253,7 +253,9 @@ function TokenForm({
             )}
           </div>
           <p className="m-0 text-sm text-muted-foreground">
-            Token se uloží šifrovaně a už se nikde nezobrazí. Ukládají se jen platby, které patří k fakturám.
+            {busy
+              ? 'Čekám na odpověď z Fia, může to trvat i půl minuty.'
+              : 'Token se uloží šifrovaně a už se nikde nezobrazí. Ukládají se jen platby, které patří k fakturám.'}
           </p>
         </form>
       </CardContent>

@@ -26,7 +26,11 @@ export class FioError extends Error {
 }
 
 const DEFAULT_URL = 'https://fioapi.fio.cz/v1/rest';
-const TIMEOUT_MS = 20_000;
+/**
+ * Na neplatný token Fio odpoví až po 30 sekundách. Horní mez je pod 60 sekundami,
+ * po kterých by požadavek z webu ukončil nginx v CapRoveru.
+ */
+const TIMEOUT_MS = 50_000;
 
 @Injectable()
 export class FioClient {
