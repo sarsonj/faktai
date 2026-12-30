@@ -3,7 +3,7 @@
 ## 0. Metadata
 - ID: `CR-0070`
 - Datum: `2026-12-30`
-- Stav: `Schváleno`
+- Stav: `Implementováno`
 - Priorita: `Should`
 - Technický dopad: `T2` (migrace DB, nová proměnná prostředí, volání externí služby)
 
@@ -82,7 +82,8 @@ Kandidáti jsou faktury subjektu ve stavu `issued` s `totalWithVat > 0`, u kter�
 - **Ručně uhrazené faktury:** ručně uhrazená faktura bez vazby na platbu může platbu vysvětlit, když má stejnou částku a platba přišla mezi jejím vystavením a 7 dny po datu úhrady. V takovém případě:
   - pravidlo 2 platbu jen navrhne a na výběr dá i tuto fakturu; její volba jen doplní vazbu na platbu,
   - pravidlo 5 se nepoužije,
-  - pravidlo 1 platí beze změny.
+  - pravidlo 1 platí, jen když má ručně uhrazená faktura jiný VS; se stejným VS se platba navrhne.
+- **VS uhrazené faktury:** když VS platby patří už uhrazené faktuře, pravidlo 2 platbu jen navrhne. Může jít o dvojí zaplacení.
 - **Vrácené faktury:** faktura, kterou uživatel označil jako neuhrazenou, se už nikdy neoznačí automaticky, jen se navrhuje. Platí to i pro faktury uhrazené původně ručně.
 
 **Známý plátce** je dvojice účet plátce + odběratel (IČO, jinak název):
@@ -92,7 +93,7 @@ Kandidáti jsou faktury subjektu ve stavu `issued` s `totalWithVat > 0`, u kter�
 
 **Datum úhrady** je datum pohybu v bance.
 
-**Návrhy** se při každé kontrole přepočítají. Návrh zmizí, když přestane platit, například po ruční úhradě faktury.
+**Návrhy** se při každé kontrole přepočítají. Nepotvrzená platba zůstává i po 89 dnech, kdy už ji Fio nevrací. Návrh zmizí, když přestane platit, například po ruční úhradě faktury.
 
 ### 5.4 Platby k potvrzení (`/invoices/payments`)
 - Seznam faktur ukáže nad tabulkou pruh jen tehdy, když je co řešit: `2 platby čekají na potvrzení` nebo `Fio token přestal platit`.
@@ -119,12 +120,14 @@ Platby k potvrzení
 
 - Pokud částce odpovídá více faktur (pravidlo 3), uživatel vybere jednu z nich.
 - `Potvrdit úhradu` označí navržené faktury jako uhrazené, i když částka nesedí (pravidlo 5).
+- Když se návrh od zobrazení stránky změnil, potvrzení i odmítnutí skončí hláškou a nic se neuloží.
 - `Nepatří k faktuře` odmítne platbu jen pro nabízené faktury. K jiné nebo později vystavené faktuře se může spárovat.
 - **Gestalt:** platba a její faktura leží v jedné kartě (společná oblast), údaje o platbě jsou u sebe a oddělené od faktury (blízkost), karty mají stejnou stavbu (podobnost) a jednu hlavní akci (ohnisko). Rozdíl v částce je jediný barevně zvýrazněný údaj (figura a pozadí).
 
 ### 5.5 Detail faktury a vrácení
 - U faktury uhrazené platbou se ukáže: `Uhrazeno 10. 1. 2027 · platba z Fio, 123456789/2010, spárováno automaticky`.
 - Stávající akce „označit jako neuhrazenou“ zruší i vazbu na platbu a tuto dvojici odmítne. Fakturu pak žádná platba neoznačí automaticky. Pokud platba hradila více faktur, vrátí se jen tato a ostatní zůstanou uhrazené.
+- Když fakturu uhradí platba, zatímco ji má uživatel otevřenou, uložení úprav nebo ruční označení úhrady skončí hláškou a data z banky nepřepíše.
 - Smazání faktury vazbu zruší; platba, která už žádnou fakturu nehradí, se smaže.
 
 ### 5.6 Chyby
@@ -182,6 +185,10 @@ Platby k potvrzení
 - Fio klient a parser lze převzít z projektu `doklady` (`src/fio/`). Datum pohybu může přijít jako text i jako časová značka.
 
 ## 11. Implementace a ověření
-- Commit(y):
+- Commit(y): větev `feat/cr-0070-fio-platby`, commity s označením `(CR-0070)`.
 - Test plan: unit testy pravidel párování, šifrování a parseru; integrační testy s falešným Fio serverem (adresa přes proměnnou prostředí); ruční ověření se skutečným tokenem jen pro čtení.
-- Výsledek:
+- Výsledek (2026-12-30):
+  - API: 192 testů, z toho integrační nad SQLite se všemi migracemi a falešným Fio klientem.
+  - Prohlížeč s falešným Fio serverem: neplatný token, připojení, automatická úhrada, výběr faktury, součet, odmítnutí, detail, mobil. Token není v logu ani v databázi.
+  - Nezávislá kontrola větve vedla ke zpřesnění pojistek v kap. 5.3 (opakovaný VS, dvojí platba) a k ochraně proti přepsání z otevřené stránky (kap. 5.4 a 5.5).
+  - Ověření se skutečným tokenem zbývá: token musí založit vlastník.

@@ -30,6 +30,7 @@
      - `APP_BASE_URL=https://app.tvoje-domena.cz`,
      - `SESSION_SECRET`,
      - `TZ=Europe/Prague`.
+   - Pro napojení banky (CR-0070) přidejte `BANK_TOKEN_KEY`, viz kap. 5.
 3. V *HTTP Settings* připojte doménu a zapněte HTTPS + *Force HTTPS*.
 4. V *Deployment* nasaďte z repozitáře. *Captain Definition Path* nechte výchozí (`./captain-definition`).
 
@@ -102,6 +103,10 @@ Převod dat dělá aplikace sama při prvním startu, pokud dostane adresu star�
   3. Appku znovu spusťte.
 - **Škálování:** appka musí běžet v jedné instanci (SQLite). Persistent Data appky v CapRoveru víc instancí stejně nepovolují.
 - **`TRUST_PROXY=1`** je důležité kvůli throttlingu a IP adresám za reverse proxy.
+- **Banka Fio (`BANK_TOKEN_KEY`):**
+  - Klíč vytvoříte příkazem `openssl rand -base64 32`. Šifrují se jím tokeny do banky. Bez něj aplikace běží, jen je napojení banky vypnuté.
+  - Klíč si uložte mimo server a neměňte ho. Po ztrátě nebo změně musí každý uživatel vložit token znovu, o jiná data se nepřijde.
+  - Neukládejte ho k zálohám databáze, jinak šifrování ztrácí smysl.
 - **SMTP:** pokud ho nenastavíte, reset hesla funguje dál, ale odkaz bude jen v logu aplikace.
 
 ## 6. Nejčastější problémy

@@ -204,6 +204,7 @@ Poskytnout přehledný seznam vydaných faktur s rychlým vyhledáním, filtrov�
 - Blok rychlého filtru stavu (dropdown): `Všechny`, `Uhrazené`, `Neuhrazené`, `Po splatnosti`.
 - Blok filtru `Rok` (dropdown): pouze roky, pro které existují doklady.
 - Rychlý statusový souhrn (pilulky): `Celkem`, `Koncepty`, `Neuhrazené`, `Po splatnosti`, `Uhrazené`.
+- Pruh nad tabulkou, jen když je co řešit: `2 platby čekají na potvrzení` nebo `Fio token přestal platit` (CR-0070, kap. 7e).
 - Tabulka výsledků.
 - Patička tabulky: `počet výsledků`, `stránkování`, `počet položek na stránku`.
 
@@ -442,7 +443,7 @@ Umožnit uživateli vytvořit novou fakturu, vytvořit kopii existující faktur
 13. Faktura ve stavu `paid` je standardně zamknutá pro editaci; odemknutí je možné jen přes pokročilé zásahy.
 14. Změna čísla dokladu je pokročilá akce (není v běžném editoru), validuje neprázdnost a unikátnost čísla, ale nevyžaduje formát `YYYYNNNNNN`.
 15. Při vytváření faktury lze v pokročilé sekci přepnout z automatického čísla na vlastní číslo dokladu (bez formátové validace).
-16. Přepnutí stavu `paid -> issued/overdue` je pokročilá akce a vynuluje datum úhrady.
+16. Přepnutí stavu `paid -> issued/overdue` je pokročilá akce a vynuluje datum úhrady. Zruší i vazbu na platbu z banky a fakturu už žádná platba neuhradí sama, jen se navrhne (CR-0070).
 17. Při akci `Označit jako uhrazené` uživatel nejdřív zvolí datum úhrady (default dnešní datum).
 18. U uhrazené faktury lze v pokročilých akcích změnit datum úhrady bez změny stavu.
 19. V režimu `edit` je hlavní akce pouze `Uložit`; vystavení faktury je samostatná akce mimo editor.
@@ -1130,6 +1131,27 @@ Pravidla:
 2. Produkt lze přidat, upravit a smazat. Smazání se vystavených faktur netýká.
 3. V editoru faktury nabízí pole popisu položky při psaní odpovídající produkty. Výběr doplní popis, jednotku, cenu a u plátce DPH i sazbu; množství zůstává.
 4. Položku faktury, která v katalogu ještě není, lze uložit jako produkt ikonou záložky vedle popisu.
+
+## 7e. Platby z banky (CR-0070)
+Aplikace každou hodinu načte příchozí platby z účtu Fio a pozná, které faktury jsou zaplacené. Jednoznačnou platbu spáruje sama, nejasnou nabídne k potvrzení. Ruční označení úhrady funguje dál a banka k němu není potřeba.
+
+- **Připojení** (`/settings/bank`, menu `Banka`):
+  - uživatel vloží token z Fia s právem „Sledování účtu“; uloží se jen funkční token a celý se už nezobrazí,
+  - stránka ukazuje účet, konec tokenu, poslední úspěšnou kontrolu a chybu; akce `Zkontrolovat teď`, `Vyměnit token`, `Odpojit`,
+  - jeden subjekt má jeden účet v CZK; jiný účet, než je na fakturách, vyvolá upozornění.
+- **Sama se faktura uhradí** (datem pohybu v bance), jen když:
+  - VS i částka sedí právě na jednu fakturu, nebo
+  - částka sedí právě na jednu fakturu, účet plátce je u odběratele potvrzený a VS neukazuje jinam.
+- **K potvrzení** (`/invoices/payments`) se nabídne platba:
+  - se správnou částkou, ale bez jistoty (uživatel případně vybere z více faktur),
+  - která je přesným součtem 2 až 6 faktur jednoho odběratele,
+  - s jinou částkou, pokud na fakturu ukazuje VS nebo známý plátce; rozdíl je zvýrazněný.
+- **Potvrzení** označí fakturu jako uhrazenou. Když částka přesně sedí, aplikace si účet plátce zapamatuje a příště platbu spáruje sama.
+- **`Nepatří k faktuře`** odmítne platbu jen pro nabízené faktury; k jiné se spárovat může.
+- **Vrácená faktura** (označená jako neuhrazená) se už nikdy neuhradí sama.
+- **Meze:** jen Fio, jen CZK, jen celé úhrady a platby mladší 90 dní. Pohyby, které s fakturami nesouvisejí, se neukládají.
+
+Přesná pravidla a pojistky: `doc/change-requesty/CR-0070-parovani-plateb-fio.md`, kap. 5.3.
 
 ## 8. Řízení změn (Change Request)
 

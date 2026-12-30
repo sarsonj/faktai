@@ -86,4 +86,4 @@
 | `CR-0067` | Katalog produktů | `Implementováno` | `Should` |
 | `CR-0068` | Nová homepage (varianta A „Papír a čísla“) | `Implementováno` | `Could` |
 | `CR-0069` | Revize aplikace podle Gestalt principů | `Implementováno` | `Could` |
-| `CR-0070` | Automatické párování plateb z Fio banky | `Schváleno` | `Should` |
+| `CR-0070` | Automatické párování plateb z Fio banky | `Implementováno` | `Should` |

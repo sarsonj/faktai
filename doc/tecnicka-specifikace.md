@@ -135,6 +135,8 @@ SQLite specifika:
 - `SMTP_FROM`
 - `REGISTRY_TIMEOUT_MS`
 - `REGISTRY_USER_AGENT`
+- `BANK_TOKEN_KEY` (32 bajtů v base64; bez něj je napojení banky vypnuté, CR-0070)
+- `FIO_API_URL` (jen vývoj a testy – adresa falešného Fio serveru)
 
 ## 4. Datový model (Prisma, SQLite)
 
@@ -230,6 +232,8 @@ Pravidla:
   - `total_with_vat`
 - Platební metadata:
   - `paid_at` nullable
+  - `bank_payment_id` nullable FK (ON DELETE SET NULL) – platba z banky, která fakturu uhradila; jedna platba může hradit více faktur (CR-0070)
+  - `auto_match_disabled` – nastaví `mark-unpaid`; platby se pak jen navrhují
 - Poznámka: `note`
 - PDF metadata:
   - `pdf_version` int default 0
@@ -402,7 +406,8 @@ Pravidla:
 - `mark-paid`:
   - pro `issued/overdue` nastaví `status=paid` + `paid_at` (default `today`, nebo explicitní datum z payloadu),
   - pro `paid` umožní změnit `paid_at`, pokud je v payloadu explicitní datum.
-- `mark-unpaid` přepne `paid -> issued` a nastaví `paid_at=NULL`.
+- `mark-unpaid` přepne `paid -> issued` a nastaví `paid_at=NULL`; zruší vazbu na platbu z banky a dvojici platba + faktura odmítne (CR-0070).
+- Detail faktury obsahuje `bankPayment` (`date`, `counterAccount`, `counterName`, `matchedBy`), nebo `null`.
 - `PATCH /invoices/:id/number` validuje neprázdnost + unikátnost čísla v rámci subjektu.
 - `POST /invoices/:id/refresh-supplier-snapshot` přepíše `supplierSnapshot` aktuálními údaji subjektu; povoleno jen pro `issued|paid|overdue`.
 - `customerIco` se před uložením normalizuje bez mezer.
@@ -448,6 +453,19 @@ Doména: `received-document/domain/received-calculation.ts` (výpočet, validace
 4. Migrace `20261228120000_customers_products` založí tabulky `Customer` a `Product` a naplní `Customer` z vystavených faktur (okno `ROW_NUMBER` podle IČO, resp. `TRIM(name)`; údaje z poslední faktury).
 
 Datový model: `Customer` (`name`, `ico`, `dic`, adresa, `countryCode`, `lastInvoicedAt`), `Product` (`name`, `unit`, `unitPrice`, `vatRate`); oba patří subjektu (`onDelete: Cascade`).
+
+### 5.4.3 Platby z banky (CR-0070)
+1. `GET|PUT|DELETE /bank-connection`, `POST /bank-connection/sync` – jen z webové session (API klíč → `403`). `PUT { token }` token ověří stažením celého okna a výpis rovnou zpracuje.
+2. `GET /bank-payments` – platby čekající na potvrzení včetně nabízených faktur; `mode: choose | all`.
+3. `POST /bank-payments/:id/confirm { invoiceIds }`, `POST /bank-payments/:id/reject { invoiceIds }` – i přes API klíč; když se návrh nebo faktura mezitím změnily, `409`.
+4. `PATCH /invoices/:id` a `POST /invoices/:id/mark-paid` přijímají volitelné `expectedPaid` (jak klient fakturu viděl); při neshodě `409`.
+
+Datový model: `BankConnection` (jedna na subjekt), `BankPayment` (unikátní subjekt + účet + ID pohybu; `matched | suggested`), `BankPaymentRejection` (ID pohybu + faktura), `KnownPayer` (účet plátce + odběratel).
+
+- **Pravidla:** čistá funkce `bank/domain/match-payments.ts`. Volá ji kontrola i `GET /bank-payments`, návrhy se tedy vždy počítají z aktuálního stavu faktur.
+- **Kontrola:** `BankSyncScheduler` každou hodinu, poprvé minutu po startu. Pokaždé načte celých 89 dní a zpracuje je v jedné transakci; opakování nic nezmění. Pro subjekt běží vždy jen jedna kontrola (zámek v procesu, appka má jednu instanci).
+- **Fio klient:** `bank/fio/fio-client.ts`. Token je součástí URL, proto se URL ani původní chyba z `fetch` nikam nepředávají; ven jde jen `FioError` s druhem chyby.
+- **Token:** AES-256-GCM (`bank/token-cipher.ts`), jako AAD slouží ID subjektu. Po 3 odmítnutích za sebou má připojení stav `token_invalid`, zkouší se ale dál.
 
 ### 5.5 Tax reports (Scope 5)
 1. `POST /tax-reports/preview`
@@ -593,11 +611,13 @@ Poznámka:
   - `/onboarding/subject`
   - `/invoices`
   - `/invoices/new`
+  - `/invoices/payments`
   - `/invoices/:invoiceId`
   - `/invoices/:invoiceId/edit`
   - `/invoices/:invoiceId/copy`
   - `/tax-reports`
   - `/settings/subject`
+  - `/settings/bank`
   - `/settings/api`
 - Chráněné routy aplikace jsou seskupeny do společného layoutu (`AppLayout`) přes nested routing.
 
@@ -740,6 +760,7 @@ Mapování v1:
 - Tax report export (přímý export XML bez historie v UI).
 - Kontrola, že `vat_return` export obsahuje `DPHDP3` a `Veta1..Veta6`.
 - Kontrola, že `control_statement` export obsahuje `DPHKH1` a `VetaA4/VetaC`.
+- Platby z banky nad skutečnou SQLite se všemi migracemi a falešným Fio klientem (`bank/bank.integration.spec.ts`).
 
 ### 12.3 E2E testy
 - Registrace -> onboarding subjektu -> invoices landing.
